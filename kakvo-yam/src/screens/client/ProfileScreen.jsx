@@ -1,9 +1,39 @@
+
+import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Screen, { screenStyles } from '../../components/common/Screen';
 import { Colors, Radius, Spacing } from '../../constants/theme';
+import useAuth from '../../contexts/auth-context/useAuth';
 
 export default function ProfileScreen() {
+  const { logout } = useAuth();
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    try {
+      setIsLoggingOut(true);
+      await logout();
+      router.replace('/auth/login');
+    } catch (error) {
+      Alert.alert(
+        'Logout failed',
+        error.message || 'Something went wrong. Please try again.'
+      );
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
+
   return (
     <Screen
       eyebrow="YOUR ACCOUNT"
@@ -52,6 +82,25 @@ export default function ProfileScreen() {
           Your profile will help your nutritionist understand your background when reviewing your food diary.
         </Text>
       </View>
+
+      <Pressable
+        style={({ pressed }) => [
+          styles.logoutButton,
+          (pressed || isLoggingOut) && styles.logoutButtonPressed,
+        ]}
+        onPress={handleLogout}
+        disabled={isLoggingOut}
+        accessibilityRole="button"
+      >
+        {isLoggingOut ? (
+          <ActivityIndicator color={Colors.black} />
+        ) : (
+          <Ionicons name="log-out-outline" size={20} color={Colors.black} />
+        )}
+        <Text style={styles.logoutButtonText}>
+          {isLoggingOut ? 'Signing out...' : 'Log out'}
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
@@ -151,5 +200,23 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     lineHeight: 19,
+  },
+  logoutButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.xl,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    minHeight: 52,
+    padding: Spacing.md,
+  },
+  logoutButtonPressed: {
+    opacity: 0.65,
+  },
+  logoutButtonText: {
+    color: Colors.black,
+    fontSize: 14,
+    fontWeight: '900',
   },
 });
