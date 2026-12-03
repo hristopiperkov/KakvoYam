@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { decode } from 'base64-arraybuffer';
 
 export async function getDiarySessions() {
   const { data, error } = await supabase
@@ -96,3 +97,61 @@ export async function submitDiarySession(sessionId) {
   if (error) throw error;
   return data;
 }
+
+export async function uploadMealPhoto(diaryDayId, imageAsset) {
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError) throw userError;
+
+  if (!user) {
+    throw new Error('You must be logged in to upload a meal photo.');
+  }
+
+  if (!imageAsset?.base64) {
+    throw new Error('Image data is missing. Please select the photo again.');
+  }
+
+  const filePath = `${user.id}/${diaryDayId}/${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}.jpg`;
+
+  const imageData = decode(imageAsset.base64);
+
+  const { data, error } = await supabase.storage
+    .from('meal-photos')
+    .upload(filePath, imageData, {
+      contentType: 'image/jpeg',
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (error) throw error;
+
+  return data.path;
+}
+
+export async function getMealPhotoUrl(photoPath) {
+  if (!photoPath) return null;
+
+  const { data, error } = await supabase.storage
+    .from('meal-photos')
+    .createSignedUrl(photoPath, 3600);
+
+  if (error) throw error;
+
+  return data.signedUrl;
+}
+
+export async function deleteMealPhoto(photoPath) {
+  if (!photoPath) return;
+
+  const { error } = await supabase.storage
+    .from('meal-photos')
+    .remove([photoPath]);
+
+  if (error) throw error;
+}
+
