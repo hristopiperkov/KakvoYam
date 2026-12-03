@@ -1,17 +1,143 @@
+import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
-import Screen, { screenStyles } from '../../components/common/Screen';
-import DiaryCard from '../../components/diary/DiaryCard';
-import { router } from 'expo-router';
-import { Colors, Radius, Spacing } from '../../constants/theme';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useRouter } from 'expo-router';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-const diaryDays = [
-  { id: '1', number: '01', title: 'Day 1', subtitle: 'Breakfast · Lunch · Dinner · Snacks' },
-  { id: '2', number: '02', title: 'Day 2', subtitle: 'Breakfast · Lunch · Dinner · Snacks' },
-  { id: '3', number: '03', title: 'Day 3', subtitle: 'Breakfast · Lunch · Dinner · Snacks' },
-];
+import Screen from '../../components/common/Screen';
+import { Colors, Radius, Spacing } from '../../constants/theme';
+import {
+  getDiarySessions,
+  getDiaryDays,
+  createDiarySession,
+} from '../../api/diary.api';
+
+function formatDatabaseDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function formatDate(value) {
+  if (!value) return 'Date unavailable';
+
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+const statusColors = {
+  draft: Colors.textMuted,
+  submitted: '#E5B84B',
+  reviewed: Colors.success,
+};
 
 export default function DiaryScreen() {
+  const router = useRouter();
+
+  const [sessions, setSessions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  const [startDate, setStartDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
+  async function loadDiaries(silent = false) {
+    try {
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      setError('');
+
+      const data = await getDiarySessions();
+
+      const sessionsWithDays = await Promise.all(
+        (data || []).map(async (session) => {
+          const days = await getDiaryDays(session.id);
+
+          return {
+            ...session,
+            days,
+          };
+        })
+      );
+
+      setSessions(sessionsWithDays);
+    } catch (err) {
+      setError(err.message || 'Unable to load your food diaries.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    loadDiaries();
+  }, []);
+
+  function handleDateChange(event, selectedDate) {
+    if (Platform.OS !== 'ios') {
+      setShowDatePicker(false);
+    }
+
+    if (event.type === 'set' && selectedDate) {
+      setStartDate(selectedDate);
+    }
+  }
+
+  async function handleCreateDiary() {
+    try {
+      setCreating(true);
+      setError('');
+      setSuccessMessage('');
+
+      const newSession = await createDiarySession(
+        formatDatabaseDate(startDate)
+      );
+
+      const newDays = await getDiaryDays(newSession.id);
+
+      setSessions((previous) => [
+        {
+          ...newSession,
+          days: newDays,
+        },
+        ...previous,
+      ]);
+
+      setSuccessMessage('Your three-day diary has been created.');
+    } catch (err) {
+      setError(err.message || 'Unable to create your diary.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  function openDiaryDay(dayId) {
+    router.push(`/client/diary/${dayId}`);
+  }
+
+  const latestSession = sessions[0];
+
   return (
     <Screen
       eyebrow="YOUR FOOD LOG"
@@ -20,45 +146,238 @@ export default function DiaryScreen() {
     >
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
-          <Text style={styles.summaryLabel}>DIARY STATUS</Text>
+          <Text style={styles.summaryLabel}>DIARY OVERVIEW</Text>
+
           <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>NOT STARTED</Text>
+            <View
+              style={[
+                styles.statusDot,
+                {
+                  backgroundColor: latestSession
+                    ? statusColors[latestSession.status] || Colors.textMuted
+                    : Colors.textMuted,
+                },
+              ]}
+            />
+            <Text style={styles.statusText}>
+              {latestSession?.status?.toUpperCase() || 'NOT STARTED'}
+            </Text>
           </View>
         </View>
+
         <View style={styles.summaryBottom}>
           <View>
-            <Text style={styles.summaryValue}>0<Text style={styles.summaryTotal}> / 3</Text></Text>
-            <Text style={styles.summaryCaption}>DAYS COMPLETED</Text>
+            <Text style={styles.summaryValue}>{sessions.length}</Text>
+            <Text style={styles.summaryCaption}>TOTAL DIARIES</Text>
           </View>
-          <Ionicons name="calendar-outline" size={34} color={Colors.primary} />
-        </View>
-        <View style={styles.progressTrack}>
-          <View style={styles.progressSegment} />
-          <View style={styles.progressSegment} />
-          <View style={styles.progressSegment} />
+
+          <Ionicons
+            name="calendar-outline"
+            size={34}
+            color={Colors.primary}
+          />
         </View>
       </View>
+
+      <View style={styles.createCard}>
+        <Text style={styles.sectionTitle}>START A NEW DIARY</Text>
+
+        <Text style={styles.description}>
+          Choose the first day of your three-day food diary.
+        </Text>
+
+        <Pressable
+          style={styles.dateButton}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <Ionicons
+            name="calendar-outline"
+            size={20}
+            color={Colors.primary}
+          />
+
+          <Text style={styles.dateButtonText}>
+            {formatDate(formatDatabaseDate(startDate))}
+          </Text>
+
+          <Ionicons
+            name="chevron-down"
+            size={18}
+            color={Colors.textMuted}
+          />
+        </Pressable>
+
+        {showDatePicker && (
+          <View style={styles.pickerContainer}>
+            <DateTimePicker
+              value={startDate}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'calendar'}
+              maximumDate={new Date()}
+              onChange={handleDateChange}
+              themeVariant="dark"
+            />
+
+            {Platform.OS === 'ios' && (
+              <Pressable
+                style={styles.pickerDone}
+                onPress={() => setShowDatePicker(false)}
+              >
+                <Text style={styles.pickerDoneText}>DONE</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.createButton,
+            (pressed || creating) && styles.buttonPressed,
+          ]}
+          onPress={handleCreateDiary}
+          disabled={creating}
+        >
+          {creating ? (
+            <ActivityIndicator color={Colors.black} />
+          ) : (
+            <>
+              <Ionicons
+                name="add-circle-outline"
+                size={20}
+                color={Colors.black}
+              />
+              <Text style={styles.createButtonText}>CREATE 3-DAY DIARY</Text>
+            </>
+          )}
+        </Pressable>
+      </View>
+
+      {!!successMessage && (
+        <View style={styles.successCard}>
+          <Ionicons
+            name="checkmark-circle-outline"
+            size={20}
+            color={Colors.primary}
+          />
+          <Text style={styles.successText}>{successMessage}</Text>
+        </View>
+      )}
+
+      {!!error && (
+        <View style={styles.errorCard}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={20}
+            color={Colors.danger}
+          />
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
 
       <View style={styles.daysSection}>
         <View style={styles.sectionHeader}>
-          <Text style={screenStyles.sectionTitle}>YOUR DIARY DAYS</Text>
-          <Text style={styles.sectionHint}>3 DAYS</Text>
+          <Text style={styles.sectionTitle}>YOUR DIARY HISTORY</Text>
+
+          <Pressable
+            onPress={() => loadDiaries(true)}
+            disabled={refreshing}
+          >
+            <Text style={styles.refreshText}>
+              {refreshing ? 'LOADING...' : 'REFRESH'}
+            </Text>
+          </Pressable>
         </View>
 
-        {diaryDays.map((day) => (
-          <DiaryCard
-            key={day.id}
-            day={day}
-            onPress={() => router.push(`/client/diary/${day.id}`)}
-          />
-        ))}
+        {loading ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.stateText}>Loading your diaries...</Text>
+          </View>
+        ) : sessions.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Ionicons
+              name="book-outline"
+              size={32}
+              color={Colors.textMuted}
+            />
+            <Text style={styles.emptyTitle}>No diaries yet</Text>
+            <Text style={styles.stateText}>
+              Create your first three-day food diary above.
+            </Text>
+          </View>
+        ) : (
+          sessions.map((session) => (
+            <View key={session.id} style={styles.sessionSection}>
+              <View style={styles.sessionHeader}>
+                <View style={styles.sessionInfo}>
+                  <Text style={styles.sessionTitle}>
+                    Diary starting {formatDate(session.start_date)}
+                  </Text>
+                  <Text style={styles.sessionSubtitle}>
+                    Three consecutive days
+                  </Text>
+                </View>
+
+                <View style={styles.sessionStatus}>
+                  <Text
+                    style={[
+                      styles.sessionStatusText,
+                      {
+                        color:
+                          statusColors[session.status] || Colors.textMuted,
+                      },
+                    ]}
+                  >
+                    {(session.status || 'unknown').toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+
+              {(session.days || []).map((day) => (
+                <Pressable
+                  key={day.id}
+                  style={({ pressed }) => [
+                    styles.dayCard,
+                    pressed && styles.buttonPressed,
+                  ]}
+                  onPress={() => openDiaryDay(day.id)}
+                >
+                  <View style={styles.dayNumber}>
+                    <Text style={styles.dayNumberText}>
+                      {String(day.day_number).padStart(2, '0')}
+                    </Text>
+                  </View>
+
+                  <View style={styles.dayCopy}>
+                    <Text style={styles.dayTitle}>
+                      Day {day.day_number}
+                    </Text>
+                    <Text style={styles.daySubtitle}>
+                      {formatDate(day.diary_date)} · Add your meals
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={Colors.textMuted}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ))
+        )}
       </View>
 
       <View style={styles.tipCard}>
-        <Ionicons name="information-circle-outline" size={20} color={Colors.primary} />
+        <Ionicons
+          name="information-circle-outline"
+          size={20}
+          color={Colors.primary}
+        />
         <Text style={styles.tipText}>
-          Include meals, snacks, drinks and approximate quantities. Every detail helps create a clearer food diary.
+          Include meals, snacks, drinks and approximate quantities. Every
+          detail helps your nutritionist understand your eating habits.
         </Text>
       </View>
     </Screen>
@@ -87,7 +406,7 @@ const styles = StyleSheet.create({
   },
   statusPill: {
     alignItems: 'center',
-    backgroundColor: '#30332A',
+    backgroundColor: Colors.accent,
     borderRadius: Radius.pill,
     flexDirection: 'row',
     gap: 6,
@@ -95,13 +414,12 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   statusDot: {
-    backgroundColor: Colors.textMuted,
     borderRadius: Radius.pill,
     height: 6,
     width: 6,
   },
   statusText: {
-    color: Colors.textMuted,
+    color: Colors.text,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.6,
@@ -115,11 +433,6 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontSize: 38,
     fontWeight: '900',
-    letterSpacing: -1,
-  },
-  summaryTotal: {
-    color: Colors.textMuted,
-    fontSize: 21,
   },
   summaryCaption: {
     color: Colors.textMuted,
@@ -127,15 +440,104 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
   },
-  progressTrack: {
-    flexDirection: 'row',
-    gap: 6,
+  createCard: {
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    gap: Spacing.md,
+    padding: Spacing.lg,
   },
-  progressSegment: {
-    backgroundColor: '#41434A',
-    borderRadius: Radius.pill,
+  sectionTitle: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  description: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    lineHeight: 19,
+  },
+  dateButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceMuted,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.md,
+    padding: Spacing.md,
+  },
+  dateButtonText: {
+    color: Colors.text,
     flex: 1,
-    height: 7,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pickerContainer: {
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    padding: Spacing.sm,
+  },
+  pickerDone: {
+    alignItems: 'flex-end',
+    padding: Spacing.sm,
+  },
+  pickerDoneText: {
+    color: Colors.primary,
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  createButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    minHeight: 50,
+    padding: Spacing.md,
+  },
+  createButtonText: {
+    color: Colors.black,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  buttonPressed: {
+    opacity: 0.65,
+  },
+  successCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  successText: {
+    color: Colors.primary,
+    flex: 1,
+    fontSize: 12,
+  },
+  errorCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  errorText: {
+    color: Colors.danger,
+    flex: 1,
+    fontSize: 12,
   },
   daysSection: {
     gap: Spacing.md,
@@ -145,11 +547,106 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  sectionHint: {
+  refreshText: {
+    color: Colors.primary,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  sessionSection: {
+    backgroundColor: Colors.surfaceMuted,
+    borderColor: Colors.border,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  sessionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: Spacing.xs,
+  },
+  sessionInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  sessionTitle: {
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  sessionSubtitle: {
     color: Colors.textMuted,
     fontSize: 10,
+  },
+  sessionStatus: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  sessionStatusText: {
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  dayCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.md,
+    padding: Spacing.md,
+  },
+  dayNumber: {
+    alignItems: 'center',
+    backgroundColor: Colors.accent,
+    borderRadius: Radius.md,
+    height: 42,
+    justifyContent: 'center',
+    width: 42,
+  },
+  dayNumberText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  dayCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  dayTitle: {
+    color: Colors.text,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.8,
+  },
+  daySubtitle: {
+    color: Colors.textMuted,
+    fontSize: 10,
+  },
+  stateContainer: {
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  stateText: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  emptyCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    gap: Spacing.sm,
+    padding: Spacing.xl,
+  },
+  emptyTitle: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '800',
   },
   tipCard: {
     alignItems: 'flex-start',
