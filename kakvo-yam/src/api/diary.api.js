@@ -39,6 +39,17 @@ export async function getDiaryDays(sessionId) {
   return data;
 }
 
+export async function getDiaryDay(dayId) {
+  const { data, error } = await supabase
+    .from('diary_days')
+    .select('*')
+    .eq('id', dayId)
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
 export async function getFoodEntries(diaryDayId) {
   const { data, error } = await supabase
     .from('food_entries')
