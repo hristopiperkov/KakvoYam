@@ -98,6 +98,7 @@ export async function submitDiarySession(sessionId) {
   return data;
 }
 
+
 export async function uploadMealPhoto(diaryDayId, imageAsset) {
   const {
     data: { user },
@@ -114,16 +115,30 @@ export async function uploadMealPhoto(diaryDayId, imageAsset) {
     throw new Error('Image data is missing. Please select the photo again.');
   }
 
+  const mimeType = imageAsset.mimeType || 'image/jpeg';
+
+  const extensions = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+
+  const extension = extensions[mimeType];
+
+  if (!extension) {
+    throw new Error('Only JPEG, PNG and WebP images are supported.');
+  }
+
   const filePath = `${user.id}/${diaryDayId}/${Date.now()}-${Math.random()
     .toString(36)
-    .slice(2)}.jpg`;
+    .slice(2)}.${extension}`;
 
   const imageData = decode(imageAsset.base64);
 
   const { data, error } = await supabase.storage
     .from('meal-photos')
     .upload(filePath, imageData, {
-      contentType: 'image/jpeg',
+      contentType: mimeType,
       cacheControl: '3600',
       upsert: false,
     });
