@@ -1,6 +1,6 @@
-
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -39,7 +39,7 @@ const statusColors = {
 function formatDate(value) {
   if (!value) return 'Not provided';
 
-  const [year, month, day] = value.split('-').map(Number);
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
 
   if (!year || !month || !day) return 'Not provided';
 
@@ -52,6 +52,7 @@ function DetailItem({ icon, label, value }) {
       <View style={styles.detailIcon}>
         <Ionicons name={icon} size={17} color={Colors.primary} />
       </View>
+
       <View style={styles.detailCopy}>
         <Text style={styles.detailLabel}>{label}</Text>
         <Text style={styles.detailValue}>{value || 'Not provided'}</Text>
@@ -61,6 +62,8 @@ function DetailItem({ icon, label, value }) {
 }
 
 export default function ClientDetailsScreen({ clientId }) {
+  const router = useRouter();
+
   const [profile, setProfile] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,12 +101,24 @@ export default function ClientDetailsScreen({ clientId }) {
     loadDetails();
   }, [clientId]);
 
+  function openDiaryReview(sessionId) {
+    router.push({
+      pathname: '/admin/clients/[clientId]/diaries/[sessionId]',
+      params: {
+        clientId: profile.id,
+        sessionId,
+      },
+    });
+  }
+
   if (loading) {
     return (
       <Screen eyebrow="KAKVOYAM / ADMIN" title="Client details.">
         <View style={styles.stateContainer}>
           <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.stateText}>Loading client information...</Text>
+          <Text style={styles.stateText}>
+            Loading client information...
+          </Text>
         </View>
       </Screen>
     );
@@ -120,8 +135,9 @@ export default function ClientDetailsScreen({ clientId }) {
           <Ionicons
             name="alert-circle-outline"
             size={32}
-            color={Colors.danger}
+            color={Colors.danger || '#FF5555'}
           />
+
           <Text style={styles.errorText}>
             {error || 'Client profile not found.'}
           </Text>
@@ -258,7 +274,9 @@ export default function ClientDetailsScreen({ clientId }) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>FOOD DIARY HISTORY</Text>
-          <Text style={styles.sessionCount}>{sessions.length} SESSIONS</Text>
+          <Text style={styles.sessionCount}>
+            {sessions.length} SESSIONS
+          </Text>
         </View>
 
         {sessions.length === 0 ? (
@@ -275,7 +293,14 @@ export default function ClientDetailsScreen({ clientId }) {
           </View>
         ) : (
           sessions.map((session) => (
-            <View key={session.id} style={styles.sessionCard}>
+            <Pressable
+              key={session.id}
+              style={({ pressed }) => [
+                styles.sessionCard,
+                pressed && styles.sessionCardPressed,
+              ]}
+              onPress={() => openDiaryReview(session.id)}
+            >
               <View style={styles.sessionIcon}>
                 <Ionicons
                   name="book-outline"
@@ -288,20 +313,13 @@ export default function ClientDetailsScreen({ clientId }) {
                 <Text style={styles.sessionTitle}>
                   Food diary · {formatDate(session.start_date)}
                 </Text>
+
                 <Text style={styles.sessionDate}>
                   Created {formatDate(session.created_at?.slice(0, 10))}
                 </Text>
               </View>
 
-              <View
-                style={[
-                  styles.statusBadge,
-                  {
-                    borderColor:
-                      statusColors[session.status] || Colors.border,
-                  },
-                ]}
-              >
+              <View style={styles.statusBadge}>
                 <Text
                   style={[
                     styles.statusText,
@@ -314,7 +332,13 @@ export default function ClientDetailsScreen({ clientId }) {
                   {(session.status || 'unknown').toUpperCase()}
                 </Text>
               </View>
-            </View>
+
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textMuted}
+              />
+            </Pressable>
           ))
         )}
       </View>
@@ -469,6 +493,9 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.md,
   },
+  sessionCardPressed: {
+    opacity: 0.65,
+  },
   sessionIcon: {
     alignItems: 'center',
     backgroundColor: Colors.accent,
@@ -492,7 +519,6 @@ const styles = StyleSheet.create({
   },
   statusBadge: {
     borderRadius: Radius.pill,
-    borderWidth: 1,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
   },
@@ -505,12 +531,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Spacing.xl,
   },
-  stateText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    textAlign: 'center',
-  },
   stateCard: {
     alignItems: 'center',
     backgroundColor: Colors.surface,
@@ -520,8 +540,14 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.xl,
   },
+  stateText: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
   errorText: {
-    color: Colors.danger,
+    color: Colors.danger || '#FF5555',
     fontSize: 13,
     textAlign: 'center',
   },
@@ -544,10 +570,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: Spacing.sm,
     padding: Spacing.xl,
-  },
-  emptyTitle: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '800',
   },
 });
