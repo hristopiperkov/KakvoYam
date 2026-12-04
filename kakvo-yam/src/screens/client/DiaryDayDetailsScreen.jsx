@@ -1,9 +1,10 @@
-
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -14,7 +15,6 @@ import {
 
 import Screen from '../../components/common/Screen';
 import { Colors, Radius, Spacing } from '../../constants/theme';
-
 import {
   getDiaryDay,
   getDiarySession,
@@ -22,7 +22,12 @@ import {
   createFoodEntry,
   updateFoodEntry,
   deleteFoodEntry,
+  uploadMealPhoto,
+  getMealPhotoUrl,
+  deleteMealPhoto,
 } from '../../api/diary.api';
+
+const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 
 const mealTypes = [
   { label: 'Breakfast', value: 'breakfast' },
@@ -98,11 +103,7 @@ function OptionModal({ visible, title, options, selected, onSelect, onClose }) {
               </Text>
 
               {selected === option.value && (
-                <Ionicons
-                  name="checkmark"
-                  size={19}
-                  color={Colors.primary}
-                />
+                <Ionicons name="checkmark" size={19} color={Colors.primary} />
               )}
             </Pressable>
           ))}
@@ -119,6 +120,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
@@ -133,6 +135,8 @@ export default function DiaryDayDetailsScreen({ dayId }) {
   const [notes, setNotes] = useState('');
   const [isHomemade, setIsHomemade] = useState(false);
 
+  const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
   const [showMealPicker, setShowMealPicker] = useState(false);
   const [showUnitPicker, setShowUnitPicker] = useState(false);
 
@@ -148,15 +152,29 @@ export default function DiaryDayDetailsScreen({ dayId }) {
       }
 
       const dayData = await getDiaryDay(dayId);
-
       const [sessionData, entryData] = await Promise.all([
         getDiarySession(dayData.session_id),
         getFoodEntries(dayData.id),
       ]);
 
+      const entriesWithPhotos = await Promise.all(
+        (entryData || []).map(async (entry) => {
+          if (!entry.photo_path) {
+            return { ...entry, photoUrl: null };
+          }
+
+          try {
+            const photoUrl = await getMealPhotoUrl(entry.photo_path);
+            return { ...entry, photoUrl };
+          } catch {
+            return { ...entry, photoUrl: null, photoLoadError: true };
+          }
+        })
+      );
+
       setDay(dayData);
       setSession(sessionData);
-      setEntries(entryData || []);
+      setEntries(entriesWithPhotos);
     } catch (err) {
       setError(err.message || 'Unable to load this diary day.');
     } finally {
@@ -177,6 +195,8 @@ export default function DiaryDayDetailsScreen({ dayId }) {
     setPreparation('');
     setNotes('');
     setIsHomemade(false);
+    setSelectedPhoto(null);
+    setRemoveExistingPhoto(false);
     setEditingEntry(null);
     setShowForm(false);
     setError('');
@@ -192,8 +212,113 @@ export default function DiaryDayDetailsScreen({ dayId }) {
     setPreparation(entry.preparation || '');
     setNotes(entry.notes || '');
     setIsHomemade(entry.is_homemade);
+    setSelectedPhoto(null);
+    setRemoveExistingPhoto(false);
     setShowForm(true);
     setError('');
+  }
+
+  async function handlePickedPhoto(result) {
+    if (result.canceled || !result.assets?.length) return;
+
+    const asset = result.assets[0];
+
+    if (!asset.base64) {
+      setError('Unable to process this photo. Please select it again.');
+      return;
+    }
+
+    const estimatedSize = Math.ceil((asset.base64.length * 3) / 4);
+
+    if (estimatedSize > MAX_PHOTO_SIZE) {
+      setError('The selected photo is larger than 5 MB. Please choose another.');
+      return;
+    }
+
+    setSelectedPhoto({
+      ...asset,
+      mimeType: 'image/jpeg',
+    });
+    setRemoveExistingPhoto(false);
+    setError('');
+  }
+
+  async function pickFromGallery() {
+    if (!isDraft || photoBusy) return;
+
+    try {
+      setPhotoBusy(true);
+      setError('');
+
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission required',
+          'Allow KakvoYam to access your photos so you can attach a meal image.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.7,
+        base64: true,
+      });
+
+      await handlePickedPhoto(result);
+    } catch (err) {
+      setError(err.message || 'Unable to open your photo gallery.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function takeMealPhoto() {
+    if (!isDraft || photoBusy) return;
+
+    try {
+      setPhotoBusy(true);
+      setError('');
+
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Camera permission required',
+          'Allow KakvoYam to use your camera to photograph meals.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.7,
+        base64: true,
+      });
+
+      await handlePickedPhoto(result);
+    } catch (err) {
+      setError(err.message || 'Unable to open your camera.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  function removeSelectedPhoto() {
+    if (selectedPhoto) {
+      setSelectedPhoto(null);
+      if (editingEntry?.photo_path) {
+        setRemoveExistingPhoto(true);
+      }
+      return;
+    }
+
+    setRemoveExistingPhoto(true);
   }
 
   async function handleSaveEntry() {
@@ -210,7 +335,11 @@ export default function DiaryDayDetailsScreen({ dayId }) {
       return;
     }
 
-    if (!quantity.trim() || !Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
+    if (
+      !quantity.trim() ||
+      !Number.isFinite(parsedQuantity) ||
+      parsedQuantity <= 0
+    ) {
       setError('Please enter a quantity greater than zero.');
       return;
     }
@@ -228,9 +357,19 @@ export default function DiaryDayDetailsScreen({ dayId }) {
       return;
     }
 
+    let uploadedPhotoPath = null;
+    const previousPhotoPath = editingEntry?.photo_path || null;
+
     try {
       setSaving(true);
       setError('');
+
+      if (selectedPhoto) {
+        uploadedPhotoPath = await uploadMealPhoto(dayId, selectedPhoto);
+      }
+
+      const photoPath = uploadedPhotoPath ||
+        (removeExistingPhoto ? null : previousPhotoPath);
 
       const entryData = {
         meal_type: mealType,
@@ -241,29 +380,65 @@ export default function DiaryDayDetailsScreen({ dayId }) {
         preparation: preparation.trim() || null,
         notes: notes.trim() || null,
         is_homemade: isHomemade,
+        photo_path: photoPath,
       };
 
       let savedEntry;
 
       if (editingEntry) {
         savedEntry = await updateFoodEntry(editingEntry.id, entryData);
-
-        setEntries((previous) =>
-          previous.map((entry) =>
-            entry.id === savedEntry.id ? savedEntry : entry
-          )
-        );
       } else {
         savedEntry = await createFoodEntry({
           ...entryData,
           diary_day_id: dayId,
         });
+      }
 
-        setEntries((previous) => [...previous, savedEntry]);
+      let photoUrl = null;
+
+      if (savedEntry.photo_path) {
+        try {
+          photoUrl = await getMealPhotoUrl(savedEntry.photo_path);
+        } catch {
+          photoUrl = null;
+        }
+      }
+
+      const updatedEntry = {
+        ...savedEntry,
+        photoUrl,
+      };
+
+      if (editingEntry) {
+        setEntries((previous) =>
+          previous.map((entry) =>
+            entry.id === savedEntry.id ? updatedEntry : entry
+          )
+        );
+      } else {
+        setEntries((previous) => [...previous, updatedEntry]);
       }
 
       resetForm();
+
+      if (previousPhotoPath && previousPhotoPath !== savedEntry.photo_path) {
+        try {
+          await deleteMealPhoto(previousPhotoPath);
+        } catch {
+          setError(
+            'Your meal was saved, but the previous photo could not be removed from storage.'
+          );
+        }
+      }
     } catch (err) {
+      if (uploadedPhotoPath) {
+        try {
+          await deleteMealPhoto(uploadedPhotoPath);
+        } catch {
+          // The database save failed; cleanup is best-effort.
+        }
+      }
+
       setError(err.message || 'Unable to save this food entry.');
     } finally {
       setSaving(false);
@@ -275,10 +450,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
       'Delete food entry',
       `Are you sure you want to delete "${entry.food_name}"?`,
       [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
+        { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
@@ -288,10 +460,19 @@ export default function DiaryDayDetailsScreen({ dayId }) {
               setError('');
 
               await deleteFoodEntry(entry.id);
-
               setEntries((previous) =>
                 previous.filter((item) => item.id !== entry.id)
               );
+
+              if (entry.photo_path) {
+                try {
+                  await deleteMealPhoto(entry.photo_path);
+                } catch {
+                  setError(
+                    'Food entry deleted, but its photo could not be removed from storage.'
+                  );
+                }
+              }
             } catch (err) {
               setError(err.message || 'Unable to delete this entry.');
             } finally {
@@ -333,6 +514,11 @@ export default function DiaryDayDetailsScreen({ dayId }) {
   }
 
   const title = `Day ${day.day_number}`;
+  const previewUri = selectedPhoto?.uri ||
+    (!removeExistingPhoto ? editingEntry?.photoUrl : null);
+  const canRemovePhoto = Boolean(
+    selectedPhoto || (editingEntry?.photo_path && !removeExistingPhoto)
+  );
 
   return (
     <Screen
@@ -342,11 +528,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
     >
       <View style={styles.overviewCard}>
         <View style={styles.overviewIcon}>
-          <Ionicons
-            name="restaurant-outline"
-            size={26}
-            color={Colors.primary}
-          />
+          <Ionicons name="restaurant-outline" size={26} color={Colors.primary} />
         </View>
 
         <View style={styles.overviewCopy}>
@@ -360,12 +542,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
           </Text>
         </View>
 
-        <View
-          style={[
-            styles.statusBadge,
-            !isDraft && styles.statusBadgeSubmitted,
-          ]}
-        >
+        <View style={[styles.statusBadge, !isDraft && styles.statusBadgeSubmitted]}>
           <Text style={styles.statusText}>
             {(session.status || 'unknown').toUpperCase()}
           </Text>
@@ -374,11 +551,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
 
       {!isDraft && (
         <View style={styles.readOnlyNotice}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={19}
-            color={Colors.textMuted}
-          />
+          <Ionicons name="lock-closed-outline" size={19} color={Colors.textMuted} />
           <Text style={styles.noticeText}>
             This diary is read-only because it has been submitted.
           </Text>
@@ -401,6 +574,9 @@ export default function DiaryDayDetailsScreen({ dayId }) {
           style={styles.primaryButton}
           onPress={() => {
             setError('');
+            setEditingEntry(null);
+            setSelectedPhoto(null);
+            setRemoveExistingPhoto(false);
             setShowForm(true);
           }}
         >
@@ -416,7 +592,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
               {editingEntry ? 'EDIT FOOD ENTRY' : 'NEW FOOD ENTRY'}
             </Text>
 
-            <Pressable onPress={resetForm}>
+            <Pressable onPress={resetForm} disabled={saving}>
               <Ionicons
                 name="close-circle-outline"
                 size={24}
@@ -430,14 +606,8 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             style={styles.selector}
             onPress={() => setShowMealPicker(true)}
           >
-            <Text style={styles.selectorText}>
-              {mealLabels[mealType]}
-            </Text>
-            <Ionicons
-              name="chevron-down"
-              size={18}
-              color={Colors.textMuted}
-            />
+            <Text style={styles.selectorText}>{mealLabels[mealType]}</Text>
+            <Ionicons name="chevron-down" size={18} color={Colors.textMuted} />
           </Pressable>
 
           <Text style={styles.fieldLabel}>FOOD NAME *</Text>
@@ -448,6 +618,8 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             placeholder="e.g. Grilled chicken breast"
             placeholderTextColor={Colors.textMuted}
             maxLength={120}
+            editable={!saving}
+            returnKeyType="next"
           />
 
           <Text style={styles.fieldLabel}>QUANTITY *</Text>
@@ -459,6 +631,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
               keyboardType="decimal-pad"
               placeholder="e.g. 150"
               placeholderTextColor={Colors.textMuted}
+              editable={!saving}
             />
 
             <Pressable
@@ -466,11 +639,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
               onPress={() => setShowUnitPicker(true)}
             >
               <Text style={styles.selectorText}>{unit}</Text>
-              <Ionicons
-                name="chevron-down"
-                size={16}
-                color={Colors.textMuted}
-              />
+              <Ionicons name="chevron-down" size={16} color={Colors.textMuted} />
             </Pressable>
           </View>
 
@@ -483,6 +652,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             placeholderTextColor={Colors.textMuted}
             keyboardType="numbers-and-punctuation"
             maxLength={5}
+            editable={!saving}
           />
 
           <Text style={styles.fieldLabel}>PREPARATION (OPTIONAL)</Text>
@@ -495,6 +665,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             multiline
             numberOfLines={3}
             textAlignVertical="top"
+            editable={!saving}
           />
 
           <Text style={styles.fieldLabel}>ADDITIONAL NOTES</Text>
@@ -507,11 +678,74 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             multiline
             numberOfLines={3}
             textAlignVertical="top"
+            editable={!saving}
           />
 
+          <Text style={styles.fieldLabel}>MEAL PHOTO</Text>
+
+          {previewUri ? (
+            <View style={styles.photoPreview}>
+              <Image
+                source={{ uri: previewUri }}
+                style={styles.photoPreviewImage}
+                resizeMode="cover"
+              />
+            </View>
+          ) : (
+            <View style={styles.photoPlaceholder}>
+              <Ionicons name="image-outline" size={28} color={Colors.textMuted} />
+              <Text style={styles.photoPlaceholderText}>
+                Add a photo of your meal (optional)
+              </Text>
+              <Text style={styles.photoHintText}>Maximum file size: 5 MB</Text>
+            </View>
+          )}
+
+          <View style={styles.photoButtons}>
+            <Pressable
+              style={[styles.photoButton, photoBusy && styles.disabledButton]}
+              onPress={takeMealPhoto}
+              disabled={photoBusy || saving}
+            >
+              {photoBusy ? (
+                <ActivityIndicator color={Colors.primary} />
+              ) : (
+                <>
+                  <Ionicons name="camera-outline" size={19} color={Colors.primary} />
+                  <Text style={styles.photoButtonText}>CAMERA</Text>
+                </>
+              )}
+            </Pressable>
+
+            <Pressable
+              style={[styles.photoButton, photoBusy && styles.disabledButton]}
+              onPress={pickFromGallery}
+              disabled={photoBusy || saving}
+            >
+              <Ionicons name="images-outline" size={19} color={Colors.primary} />
+              <Text style={styles.photoButtonText}>GALLERY</Text>
+            </Pressable>
+          </View>
+
+          {canRemovePhoto && (
+            <Pressable
+              style={styles.removePhotoButton}
+              onPress={removeSelectedPhoto}
+              disabled={saving || photoBusy}
+            >
+              <Ionicons
+                name="trash-outline"
+                size={16}
+                color={Colors.danger || '#FF5555'}
+              />
+              <Text style={styles.removePhotoText}>REMOVE PHOTO</Text>
+            </Pressable>
+          )}
+
           <Pressable
-            style={styles.toggleRow}
+            style={[styles.toggleRow, saving && styles.disabledButton]}
             onPress={() => setIsHomemade((previous) => !previous)}
+            disabled={saving}
           >
             <View style={styles.toggleCopy}>
               <Text style={styles.toggleTitle}>Homemade food</Text>
@@ -520,12 +754,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
               </Text>
             </View>
 
-            <View
-              style={[
-                styles.toggle,
-                isHomemade && styles.toggleActive,
-              ]}
-            >
+            <View style={[styles.toggle, isHomemade && styles.toggleActive]}>
               {isHomemade && (
                 <Ionicons name="checkmark" size={15} color={Colors.black} />
               )}
@@ -533,12 +762,9 @@ export default function DiaryDayDetailsScreen({ dayId }) {
           </Pressable>
 
           <Pressable
-            style={[
-              styles.primaryButton,
-              saving && styles.disabledButton,
-            ]}
+            style={[styles.primaryButton, saving && styles.disabledButton]}
             onPress={handleSaveEntry}
-            disabled={saving}
+            disabled={saving || photoBusy}
           >
             {saving ? (
               <ActivityIndicator color={Colors.black} />
@@ -556,7 +782,11 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             )}
           </Pressable>
 
-          <Pressable style={styles.cancelButton} onPress={resetForm}>
+          <Pressable
+            style={styles.cancelButton}
+            onPress={resetForm}
+            disabled={saving}
+          >
             <Text style={styles.cancelText}>CANCEL</Text>
           </Pressable>
         </View>
@@ -567,11 +797,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
 
         {entries.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Ionicons
-              name="restaurant-outline"
-              size={32}
-              color={Colors.textMuted}
-            />
+            <Ionicons name="restaurant-outline" size={32} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>No food entries yet</Text>
             <Text style={styles.stateText}>
               Add your first meal to start completing this day.
@@ -588,27 +814,36 @@ export default function DiaryDayDetailsScreen({ dayId }) {
                 </View>
 
                 {!!entry.meal_time && (
-                  <Text style={styles.entryTime}>
-                    {entry.meal_time.slice(0, 5)}
-                  </Text>
+                  <Text style={styles.entryTime}>{entry.meal_time.slice(0, 5)}</Text>
                 )}
               </View>
 
               <Text style={styles.entryName}>{entry.food_name}</Text>
-
               <Text style={styles.entryQuantity}>
                 {entry.quantity} {entry.unit}
                 {entry.is_homemade ? ' · Homemade' : ''}
               </Text>
 
               {!!entry.preparation && (
-                <Text style={styles.entryDescription}>
-                  {entry.preparation}
-                </Text>
+                <Text style={styles.entryDescription}>{entry.preparation}</Text>
               )}
 
               {!!entry.notes && (
                 <Text style={styles.entryNotes}>{entry.notes}</Text>
+              )}
+
+              {!!entry.photoUrl && (
+                <Image
+                  source={{ uri: entry.photoUrl }}
+                  style={styles.entryPhoto}
+                  resizeMode="cover"
+                />
+              )}
+
+              {!!entry.photo_path && !entry.photoUrl && (
+                <Text style={styles.photoUnavailable}>
+                  Photo preview unavailable. Reopen the diary to refresh it.
+                </Text>
               )}
 
               {isDraft && (
@@ -617,11 +852,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
                     style={styles.actionButton}
                     onPress={() => startEditing(entry)}
                   >
-                    <Ionicons
-                      name="create-outline"
-                      size={17}
-                      color={Colors.primary}
-                    />
+                    <Ionicons name="create-outline" size={17} color={Colors.primary} />
                     <Text style={styles.editText}>EDIT</Text>
                   </Pressable>
 
@@ -828,6 +1059,67 @@ const styles = StyleSheet.create({
     minHeight: 76,
     paddingTop: Spacing.md,
   },
+  photoPreview: {
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  photoPreviewImage: {
+    height: 190,
+    width: '100%',
+  },
+  photoPlaceholder: {
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceMuted,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    gap: Spacing.sm,
+    padding: Spacing.xl,
+  },
+  photoPlaceholderText: {
+    color: Colors.textMuted,
+    fontSize: 11,
+  },
+  photoHintText: {
+    color: Colors.textMuted,
+    fontSize: 9,
+  },
+  photoButtons: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  photoButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceMuted,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    minHeight: 46,
+  },
+  photoButtonText: {
+    color: Colors.primary,
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  removePhotoButton: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    justifyContent: 'center',
+    padding: Spacing.sm,
+  },
+  removePhotoText: {
+    color: Colors.danger || '#FF5555',
+    fontSize: 10,
+    fontWeight: '900',
+  },
   toggleRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -942,6 +1234,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontStyle: 'italic',
     lineHeight: 17,
+  },
+  entryPhoto: {
+    borderRadius: Radius.md,
+    height: 180,
+    marginTop: Spacing.xs,
+    width: '100%',
+  },
+  photoUnavailable: {
+    color: Colors.textMuted,
+    fontSize: 10,
   },
   entryActions: {
     borderTopColor: Colors.border,

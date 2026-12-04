@@ -1,11 +1,12 @@
-import { supabase } from './supabase';
 import { decode } from 'base64-arraybuffer';
+import { supabase } from './supabase';
 
 export async function getDiarySessions() {
   const { data, error } = await supabase
     .from('diary_sessions')
     .select('*')
     .order('created_at', { ascending: false });
+
   if (error) throw error;
   return data;
 }
@@ -16,6 +17,7 @@ export async function getDiarySession(sessionId) {
     .select('*')
     .eq('id', sessionId)
     .single();
+
   if (error) throw error;
   return data;
 }
@@ -26,6 +28,7 @@ export async function createDiarySession(startDate) {
     .insert({ start_date: startDate })
     .select()
     .single();
+
   if (error) throw error;
   return data;
 }
@@ -36,6 +39,7 @@ export async function getDiaryDays(sessionId) {
     .select('*')
     .eq('session_id', sessionId)
     .order('day_number', { ascending: true });
+
   if (error) throw error;
   return data;
 }
@@ -57,6 +61,7 @@ export async function getFoodEntries(diaryDayId) {
     .select('*')
     .eq('diary_day_id', diaryDayId)
     .order('meal_time', { ascending: true, nullsFirst: true });
+
   if (error) throw error;
   return data;
 }
@@ -67,6 +72,7 @@ export async function createFoodEntry(entry) {
     .insert(entry)
     .select()
     .single();
+
   if (error) throw error;
   return data;
 }
@@ -78,12 +84,17 @@ export async function updateFoodEntry(entryId, updates) {
     .eq('id', entryId)
     .select()
     .single();
+
   if (error) throw error;
   return data;
 }
 
 export async function deleteFoodEntry(entryId) {
-  const { error } = await supabase.from('food_entries').delete().eq('id', entryId);
+  const { error } = await supabase
+    .from('food_entries')
+    .delete()
+    .eq('id', entryId);
+
   if (error) throw error;
 }
 
@@ -94,10 +105,10 @@ export async function submitDiarySession(sessionId) {
     .eq('id', sessionId)
     .select()
     .single();
+
   if (error) throw error;
   return data;
 }
-
 
 export async function uploadMealPhoto(diaryDayId, imageAsset) {
   const {
@@ -115,36 +126,22 @@ export async function uploadMealPhoto(diaryDayId, imageAsset) {
     throw new Error('Image data is missing. Please select the photo again.');
   }
 
-  const mimeType = imageAsset.mimeType || 'image/jpeg';
-
-  const extensions = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-  };
-
-  const extension = extensions[mimeType];
-
-  if (!extension) {
-    throw new Error('Only JPEG, PNG and WebP images are supported.');
-  }
-
+  // Expo ImagePicker returns JPEG data when the base64 option is enabled.
   const filePath = `${user.id}/${diaryDayId}/${Date.now()}-${Math.random()
     .toString(36)
-    .slice(2)}.${extension}`;
+    .slice(2)}.jpg`;
 
   const imageData = decode(imageAsset.base64);
 
   const { data, error } = await supabase.storage
     .from('meal-photos')
     .upload(filePath, imageData, {
-      contentType: mimeType,
+      contentType: 'image/jpeg',
       cacheControl: '3600',
       upsert: false,
     });
 
   if (error) throw error;
-
   return data.path;
 }
 
@@ -156,7 +153,6 @@ export async function getMealPhotoUrl(photoPath) {
     .createSignedUrl(photoPath, 3600);
 
   if (error) throw error;
-
   return data.signedUrl;
 }
 
@@ -169,4 +165,3 @@ export async function deleteMealPhoto(photoPath) {
 
   if (error) throw error;
 }
-
