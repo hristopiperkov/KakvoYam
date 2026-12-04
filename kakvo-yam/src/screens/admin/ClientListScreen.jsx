@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
@@ -18,11 +17,17 @@ export default function ClientListScreen() {
 
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  async function loadClients() {
+  async function loadClients(isRefresh = false) {
     try {
-      setLoading(true);
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
       setError('');
 
       const data = await getClients();
@@ -31,6 +36,7 @@ export default function ClientListScreen() {
       setError(err.message || 'Unable to load clients.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
@@ -50,6 +56,8 @@ export default function ClientListScreen() {
       eyebrow="KAKVOYAM / ADMIN"
       title="Clients."
       subtitle="Manage your clients and review their nutrition progress."
+      refreshing={refreshing}
+      onRefresh={() => loadClients(true)}
     >
       <View style={styles.summaryCard}>
         <View>
@@ -66,10 +74,7 @@ export default function ClientListScreen() {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>ALL CLIENTS</Text>
-
-        <Pressable onPress={loadClients} disabled={loading}>
-          <Text style={styles.refreshText}>REFRESH</Text>
-        </Pressable>
+        <Text style={styles.sectionHint}>PULL DOWN TO REFRESH</Text>
       </View>
 
       {loading && clients.length === 0 && (
@@ -82,7 +87,10 @@ export default function ClientListScreen() {
       {!!error && (
         <View style={styles.stateCard}>
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable style={styles.retryButton} onPress={loadClients}>
+          <Pressable
+            style={styles.retryButton}
+            onPress={() => loadClients()}
+          >
             <Text style={styles.retryText}>TRY AGAIN</Text>
           </Pressable>
         </View>
@@ -182,11 +190,11 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1,
   },
-  refreshText: {
-    color: Colors.primary,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+  sectionHint: {
+    color: Colors.textMuted,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   clientCard: {
     alignItems: 'center',

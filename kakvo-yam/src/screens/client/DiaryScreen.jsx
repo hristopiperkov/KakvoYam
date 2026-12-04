@@ -58,9 +58,9 @@ export default function DiaryScreen() {
   const [startDate, setStartDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  async function loadDiaries(silent = false) {
+  async function loadDiaries(isRefresh = false) {
     try {
-      if (silent) {
+      if (isRefresh) {
         setRefreshing(true);
       } else {
         setLoading(true);
@@ -136,13 +136,13 @@ export default function DiaryScreen() {
     router.push(`/client/diary/${dayId}`);
   }
 
-  const latestSession = sessions[0];
-
   return (
     <Screen
       eyebrow="YOUR FOOD LOG"
       title="Three days. One picture."
       subtitle="Record what you eat across three days. Your progress can be saved as you go."
+      refreshing={refreshing}
+      onRefresh={() => loadDiaries(true)}
     >
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
@@ -153,14 +153,14 @@ export default function DiaryScreen() {
               style={[
                 styles.statusDot,
                 {
-                  backgroundColor: latestSession
-                    ? statusColors[latestSession.status] || Colors.textMuted
+                  backgroundColor: sessions[0]
+                    ? statusColors[sessions[0].status] || Colors.textMuted
                     : Colors.textMuted,
                 },
               ]}
             />
             <Text style={styles.statusText}>
-              {latestSession?.status?.toUpperCase() || 'NOT STARTED'}
+              {sessions[0]?.status?.toUpperCase() || 'NOT STARTED'}
             </Text>
           </View>
         </View>
@@ -277,15 +277,7 @@ export default function DiaryScreen() {
       <View style={styles.daysSection}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>YOUR DIARY HISTORY</Text>
-
-          <Pressable
-            onPress={() => loadDiaries(true)}
-            disabled={refreshing}
-          >
-            <Text style={styles.refreshText}>
-              {refreshing ? 'LOADING...' : 'REFRESH'}
-            </Text>
-          </Pressable>
+          <Text style={styles.sectionHint}>PULL DOWN TO REFRESH</Text>
         </View>
 
         {loading ? (
@@ -547,11 +539,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  refreshText: {
-    color: Colors.primary,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+  sectionHint: {
+    color: Colors.textMuted,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   sessionSection: {
     backgroundColor: Colors.surfaceMuted,
