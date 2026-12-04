@@ -38,15 +38,28 @@ export default function RegisterScreen() {
     }
   }, [loading, isAuthenticated, role]);
 
+  function updateField(field, value, setter) {
+    setter(value);
+
+    setErrors((previous) => ({
+      ...previous,
+      [field]: '',
+      ...(field === 'password' ? { confirmPassword: '' } : {}),
+    }));
+
+    setFormError('');
+    setSuccessMessage('');
+  }
+
   function validateForm() {
     const newErrors = {};
 
+    const normalizedName = fullName.trim();
     const normalizedEmail = email.trim().toLowerCase();
-    const normalizedFullName = fullName.trim();
 
-    if (!normalizedFullName) {
+    if (!normalizedName) {
       newErrors.fullName = 'Full name is required.';
-    } else if (normalizedFullName.length < 2) {
+    } else if (normalizedName.length < 2) {
       newErrors.fullName = 'Full name must contain at least 2 characters.';
     }
 
@@ -92,15 +105,15 @@ export default function RegisterScreen() {
 
       if (!result.session) {
         setSuccessMessage(
-          'Registration successful! Please check your email to verify your account before logging in.'
+          'Registration successful! Please check your email to verify your account.'
         );
       }
     } catch (error) {
-      if (error.message?.toLowerCase().includes('already registered')) {
+      if (error.message?.includes('already registered')) {
         setFormError('An account with this email already exists.');
       } else {
         setFormError(
-          error.message || 'An error occurred while registering. Please try again.'
+          error.message || 'Unable to register. Please try again.'
         );
       }
     } finally {
@@ -108,27 +121,17 @@ export default function RegisterScreen() {
     }
   }
 
-  function updateField(field, value, setter) {
-    setter(value);
-
-    setErrors((previous) => ({
-      ...previous,
-      [field]: '',
-    }));
-
-    setFormError('');
-    setSuccessMessage('');
-  }
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
       >
         <ScrollView
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.brand}>
@@ -137,7 +140,6 @@ export default function RegisterScreen() {
             </View>
 
             <Text style={styles.brandName}>KAKVOYAM</Text>
-
             <Text style={styles.brandSubtitle}>
               YOUR FOOD. YOUR HABITS. YOUR HEALTH.
             </Text>
@@ -147,13 +149,11 @@ export default function RegisterScreen() {
             <Text style={styles.eyebrow}>GET STARTED</Text>
 
             <Text style={styles.title}>
-              Create your{'\n'}
-              account.
+              Create your{'\n'}account.
             </Text>
 
             <Text style={styles.subtitle}>
-              Start recording your meals and build a clearer picture
-              of your eating habits.
+              Start recording your meals and build a clearer picture of your eating habits.
             </Text>
           </View>
 
@@ -162,10 +162,7 @@ export default function RegisterScreen() {
               <Text style={styles.label}>FULL NAME</Text>
 
               <TextInput
-                style={[
-                  styles.input,
-                  errors.fullName && styles.inputError,
-                ]}
+                style={[styles.input, errors.fullName && styles.inputError]}
                 placeholder="Enter your full name"
                 placeholderTextColor={Colors.textMuted}
                 value={fullName}
@@ -176,23 +173,19 @@ export default function RegisterScreen() {
                 autoCorrect={false}
                 autoComplete="name"
                 textContentType="name"
+                returnKeyType="next"
               />
 
-              {errors.fullName ? (
-                <Text style={styles.errorText}>
-                  {errors.fullName}
-                </Text>
-              ) : null}
+              {!!errors.fullName && (
+                <Text style={styles.errorText}>{errors.fullName}</Text>
+              )}
             </View>
 
             <View style={styles.field}>
               <Text style={styles.label}>EMAIL ADDRESS</Text>
 
               <TextInput
-                style={[
-                  styles.input,
-                  errors.email && styles.inputError,
-                ]}
+                style={[styles.input, errors.email && styles.inputError]}
                 placeholder="Enter your email"
                 placeholderTextColor={Colors.textMuted}
                 value={email}
@@ -204,13 +197,12 @@ export default function RegisterScreen() {
                 autoCorrect={false}
                 autoComplete="email"
                 textContentType="emailAddress"
+                returnKeyType="next"
               />
 
-              {errors.email ? (
-                <Text style={styles.errorText}>
-                  {errors.email}
-                </Text>
-              ) : null}
+              {!!errors.email && (
+                <Text style={styles.errorText}>{errors.email}</Text>
+              )}
             </View>
 
             <View style={styles.field}>
@@ -234,10 +226,11 @@ export default function RegisterScreen() {
                   autoCapitalize="none"
                   autoComplete="new-password"
                   textContentType="newPassword"
+                  returnKeyType="next"
                 />
 
                 <Pressable
-                  onPress={() => setShowPassword(!showPassword)}
+                  onPress={() => setShowPassword((previous) => !previous)}
                   accessibilityRole="button"
                   accessibilityLabel={
                     showPassword ? 'Hide password' : 'Show password'
@@ -250,11 +243,9 @@ export default function RegisterScreen() {
                 </Pressable>
               </View>
 
-              {errors.password ? (
-                <Text style={styles.errorText}>
-                  {errors.password}
-                </Text>
-              ) : null}
+              {!!errors.password && (
+                <Text style={styles.errorText}>{errors.password}</Text>
+              )}
 
               <Text style={styles.helperText}>
                 Minimum 6 characters.
@@ -276,27 +267,25 @@ export default function RegisterScreen() {
                   placeholderTextColor={Colors.textMuted}
                   value={confirmPassword}
                   onChangeText={(value) =>
-                    updateField(
-                      'confirmPassword',
-                      value,
-                      setConfirmPassword
-                    )
+                    updateField('confirmPassword', value, setConfirmPassword)
                   }
                   secureTextEntry={!showConfirmPassword}
                   autoCapitalize="none"
                   autoComplete="new-password"
                   textContentType="newPassword"
+                  returnKeyType="done"
+                  onSubmitEditing={handleRegister}
                 />
 
                 <Pressable
                   onPress={() =>
-                    setShowConfirmPassword(!showConfirmPassword)
+                    setShowConfirmPassword((previous) => !previous)
                   }
                   accessibilityRole="button"
                   accessibilityLabel={
                     showConfirmPassword
-                      ? 'Hide password'
-                      : 'Show password'
+                      ? 'Hide confirmation password'
+                      : 'Show confirmation password'
                   }
                   style={styles.passwordToggle}
                 >
@@ -306,26 +295,24 @@ export default function RegisterScreen() {
                 </Pressable>
               </View>
 
-              {errors.confirmPassword ? (
+              {!!errors.confirmPassword && (
                 <Text style={styles.errorText}>
                   {errors.confirmPassword}
                 </Text>
-              ) : null}
+              )}
             </View>
 
-            {formError ? (
+            {!!formError && (
               <View style={styles.errorContainer}>
                 <Text style={styles.errorText}>{formError}</Text>
               </View>
-            ) : null}
+            )}
 
-            {successMessage ? (
+            {!!successMessage && (
               <View style={styles.successContainer}>
-                <Text style={styles.successText}>
-                  {successMessage}
-                </Text>
+                <Text style={styles.successText}>{successMessage}</Text>
               </View>
-            ) : null}
+            )}
 
             <Pressable
               onPress={handleRegister}
@@ -350,9 +337,7 @@ export default function RegisterScreen() {
                 Already have an account?
               </Text>
 
-              <Pressable
-                onPress={() => router.replace('/auth/login')}
-              >
+              <Pressable onPress={() => router.replace('/auth/login')}>
                 <Text style={styles.loginLink}>Log in</Text>
               </Pressable>
             </View>
@@ -372,23 +357,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-
   keyboardView: {
     flex: 1,
   },
-
   container: {
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.xxl,
   },
-
   brand: {
     alignItems: 'center',
     marginBottom: 36,
   },
-
   logo: {
     width: 52,
     height: 52,
@@ -398,20 +379,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: Spacing.md,
   },
-
   logoText: {
     color: Colors.black,
     fontSize: 21,
     fontWeight: '900',
   },
-
   brandName: {
     color: Colors.text,
     fontSize: 23,
     fontWeight: '900',
     letterSpacing: 3,
   },
-
   brandSubtitle: {
     color: Colors.textMuted,
     fontSize: 9,
@@ -419,19 +397,16 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     marginTop: Spacing.xs,
   },
-
   heading: {
     marginBottom: Spacing.xxl,
     gap: Spacing.sm,
   },
-
   eyebrow: {
     color: Colors.primary,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.8,
   },
-
   title: {
     color: Colors.text,
     fontSize: 36,
@@ -439,28 +414,23 @@ const styles = StyleSheet.create({
     lineHeight: 42,
     letterSpacing: -1,
   },
-
   subtitle: {
     color: Colors.textMuted,
     fontSize: 14,
     lineHeight: 21,
   },
-
   form: {
     gap: Spacing.lg,
   },
-
   field: {
     gap: Spacing.sm,
   },
-
   label: {
     color: Colors.text,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1.2,
   },
-
   input: {
     height: 56,
     backgroundColor: Colors.surface,
@@ -471,11 +441,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     fontSize: 15,
   },
-
   inputError: {
     borderColor: Colors.error,
   },
-
   passwordContainer: {
     height: 56,
     flexDirection: 'row',
@@ -486,30 +454,25 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     paddingLeft: Spacing.lg,
   },
-
   passwordInput: {
     flex: 1,
     height: '100%',
     color: Colors.text,
     fontSize: 15,
   },
-
   passwordToggle: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
-
   toggleText: {
     color: Colors.primary,
     fontSize: 11,
     fontWeight: '900',
   },
-
   helperText: {
     color: Colors.textMuted,
     fontSize: 11,
   },
-
   errorContainer: {
     backgroundColor: 'rgba(255, 92, 92, 0.1)',
     borderWidth: 1,
@@ -517,13 +480,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     padding: Spacing.md,
   },
-
   errorText: {
     color: Colors.error,
     fontSize: 12,
     lineHeight: 18,
   },
-
   successContainer: {
     backgroundColor: 'rgba(185, 245, 43, 0.08)',
     borderWidth: 1,
@@ -531,13 +492,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     padding: Spacing.md,
   },
-
   successText: {
     color: Colors.primary,
     fontSize: 13,
     lineHeight: 20,
   },
-
   registerButton: {
     height: 56,
     backgroundColor: Colors.primary,
@@ -546,22 +505,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: Spacing.sm,
   },
-
   buttonPressed: {
     opacity: 0.8,
   },
-
   buttonDisabled: {
     opacity: 0.6,
   },
-
   registerButtonText: {
     color: Colors.black,
     fontSize: 14,
     fontWeight: '900',
     letterSpacing: 1,
   },
-
   loginContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -569,18 +524,15 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     flexWrap: 'wrap',
   },
-
   loginText: {
     color: Colors.textMuted,
     fontSize: 13,
   },
-
   loginLink: {
     color: Colors.primary,
     fontSize: 13,
     fontWeight: '800',
   },
-
   footer: {
     color: Colors.textMuted,
     fontSize: 9,
