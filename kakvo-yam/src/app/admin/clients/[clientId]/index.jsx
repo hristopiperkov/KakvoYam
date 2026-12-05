@@ -1,4 +1,4 @@
-﻿import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import ClientDetailsScreen from '../../../../screens/admin/ClientDetailsScreen';
 
 export default function ClientDetailsRoute() {

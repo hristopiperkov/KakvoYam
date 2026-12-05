@@ -19,6 +19,22 @@ import {
   createDiarySession,
 } from '../../api/diary.api';
 
+
+async function fetchDiarySessionsWithDays() {
+  const data = await getDiarySessions();
+
+  return Promise.all(
+    (data || []).map(async (session) => {
+      const days = await getDiaryDays(session.id);
+
+      return {
+        ...session,
+        days,
+      };
+    })
+  );
+}
+
 function formatDatabaseDate(date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -58,41 +74,46 @@ export default function DiaryScreen() {
   const [startDate, setStartDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  async function loadDiaries(isRefresh = false) {
+  useEffect(() => {
+    let isActive = true;
+
+    fetchDiarySessionsWithDays()
+      .then((sessionsWithDays) => {
+        if (!isActive) return;
+
+        setError('');
+        setSessions(sessionsWithDays);
+      })
+      .catch((err) => {
+        if (isActive) {
+          setError(err.message || 'Unable to load your food diaries.');
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  async function refreshDiaries() {
+    setRefreshing(true);
+
     try {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-
+      const sessionsWithDays = await fetchDiarySessionsWithDays();
       setError('');
-
-      const data = await getDiarySessions();
-
-      const sessionsWithDays = await Promise.all(
-        (data || []).map(async (session) => {
-          const days = await getDiaryDays(session.id);
-
-          return {
-            ...session,
-            days,
-          };
-        })
-      );
-
       setSessions(sessionsWithDays);
     } catch (err) {
       setError(err.message || 'Unable to load your food diaries.');
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   }
-
-  useEffect(() => {
-    loadDiaries();
-  }, []);
 
   function handleDateChange(event, selectedDate) {
     if (Platform.OS !== 'ios') {
@@ -142,7 +163,7 @@ export default function DiaryScreen() {
       title="Three days. One picture."
       subtitle="Record what you eat across three days. Your progress can be saved as you go."
       refreshing={refreshing}
-      onRefresh={() => loadDiaries(true)}
+      onRefresh={() => void refreshDiaries()}
     >
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>

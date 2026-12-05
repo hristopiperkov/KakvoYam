@@ -20,17 +20,37 @@ export default function ClientListScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  async function loadClients(isRefresh = false) {
+  useEffect(() => {
+    let isActive = true;
+
+    getClients()
+      .then((data) => {
+        if (!isActive) return;
+
+        setError('');
+        setClients(data || []);
+      })
+      .catch((err) => {
+        if (isActive) {
+          setError(err.message || 'Unable to load clients.');
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  async function loadClients() {
     try {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-
-      setError('');
-
       const data = await getClients();
+      setError('');
       setClients(data || []);
     } catch (err) {
       setError(err.message || 'Unable to load clients.');
@@ -40,9 +60,16 @@ export default function ClientListScreen() {
     }
   }
 
-  useEffect(() => {
-    loadClients();
-  }, []);
+  function retryLoading() {
+    setLoading(true);
+    setError('');
+    void loadClients();
+  }
+
+  function refreshClients() {
+    setRefreshing(true);
+    void loadClients();
+  }
 
   function openClient(clientId) {
     router.push({
@@ -57,7 +84,7 @@ export default function ClientListScreen() {
       title="Clients."
       subtitle="Manage your clients and review their nutrition progress."
       refreshing={refreshing}
-      onRefresh={() => loadClients(true)}
+      onRefresh={refreshClients}
     >
       <View style={styles.summaryCard}>
         <View>
@@ -89,7 +116,7 @@ export default function ClientListScreen() {
           <Text style={styles.errorText}>{error}</Text>
           <Pressable
             style={styles.retryButton}
-            onPress={() => loadClients()}
+            onPress={retryLoading}
           >
             <Text style={styles.retryText}>TRY AGAIN</Text>
           </Pressable>

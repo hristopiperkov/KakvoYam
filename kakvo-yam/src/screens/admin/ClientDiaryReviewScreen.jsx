@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -18,6 +17,49 @@ import {
   getFoodEntries,
   getMealPhotoUrl,
 } from '../../api/diary.api';
+
+
+async function fetchDiaryReview(clientId, sessionId) {
+  if (!clientId || !sessionId) {
+    throw new Error('Client or diary session reference is missing.');
+  }
+
+  const sessionData = await getDiarySession(sessionId);
+
+  if (sessionData.client_id !== clientId) {
+    throw new Error('This diary does not belong to the selected client.');
+  }
+
+  const diaryDays = await getDiaryDays(sessionId);
+
+  const daysWithEntries = await Promise.all(
+    diaryDays.map(async (day) => {
+      const entries = await getFoodEntries(day.id);
+
+      const entriesWithPhotos = await Promise.all(
+        entries.map(async (entry) => {
+          if (!entry.photo_path) {
+            return { ...entry, photoUrl: null };
+          }
+
+          try {
+            const photoUrl = await getMealPhotoUrl(entry.photo_path);
+            return { ...entry, photoUrl };
+          } catch {
+            return { ...entry, photoUrl: null };
+          }
+        })
+      );
+
+      return {
+        ...day,
+        entries: entriesWithPhotos,
+      };
+    })
+  );
+
+  return { sessionData, daysWithEntries };
+}
 
 function formatDate(value) {
   if (!value) return 'Date unavailable';
@@ -45,67 +87,51 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  async function loadReview(isRefresh = false) {
+  useEffect(() => {
+    let isActive = true;
+
+    fetchDiaryReview(clientId, sessionId)
+      .then(({ sessionData, daysWithEntries }) => {
+        if (!isActive) return;
+
+        setError('');
+        setSession(sessionData);
+        setDays(daysWithEntries);
+      })
+      .catch((err) => {
+        if (isActive) {
+          setError(err.message || 'Unable to load this diary review.');
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [clientId, sessionId]);
+
+  async function refreshReview() {
+    setRefreshing(true);
+
     try {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-
-      setError('');
-
-      if (!clientId || !sessionId) {
-        throw new Error('Client or diary session reference is missing.');
-      }
-
-      const sessionData = await getDiarySession(sessionId);
-
-      if (sessionData.client_id !== clientId) {
-        throw new Error('This diary does not belong to the selected client.');
-      }
-
-      const diaryDays = await getDiaryDays(sessionId);
-
-      const daysWithEntries = await Promise.all(
-        diaryDays.map(async (day) => {
-          const entries = await getFoodEntries(day.id);
-
-          const entriesWithPhotos = await Promise.all(
-            entries.map(async (entry) => {
-              if (!entry.photo_path) {
-                return { ...entry, photoUrl: null };
-              }
-
-              try {
-                const photoUrl = await getMealPhotoUrl(entry.photo_path);
-                return { ...entry, photoUrl };
-              } catch {
-                return { ...entry, photoUrl: null };
-              }
-            })
-          );
-
-          return {
-            ...day,
-            entries: entriesWithPhotos,
-          };
-        })
+      const { sessionData, daysWithEntries } = await fetchDiaryReview(
+        clientId,
+        sessionId
       );
-
+      setError('');
       setSession(sessionData);
       setDays(daysWithEntries);
     } catch (err) {
       setError(err.message || 'Unable to load this diary review.');
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   }
-
-  useEffect(() => {
-    loadReview();
-  }, [clientId, sessionId]);
 
   if (loading) {
     return (
@@ -144,7 +170,7 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
       title="Diary review."
       subtitle={`Session starting ${formatDate(session.start_date)}`}
       refreshing={refreshing}
-      onRefresh={() => loadReview(true)}
+      onRefresh={() => void refreshReview()}
     >
       <View style={styles.overviewCard}>
         <View style={styles.overviewHeader}>

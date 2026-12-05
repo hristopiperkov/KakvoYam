@@ -89,8 +89,6 @@ export default function AuthProvider({ children }) {
     let isActive = true;
 
     if (!userId) {
-      setProfile(null);
-      setProfileLoading(false);
       return;
     }
 

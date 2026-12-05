@@ -46,6 +46,24 @@ function formatDate(value) {
   return new Date(year, month - 1, day).toLocaleDateString();
 }
 
+
+async function fetchClientDetails(clientId) {
+  if (!clientId) {
+    throw new Error('No client ID was provided.');
+  }
+
+  const [profileData, sessionData] = await Promise.all([
+    getProfile(clientId),
+    getDiarySessions(),
+  ]);
+
+  const clientSessions = (sessionData || []).filter(
+    (session) => session.client_id === clientId
+  );
+
+  return { profileData, clientSessions };
+}
+
 function DetailItem({ icon, label, value }) {
   return (
     <View style={styles.detailItem}>
@@ -69,26 +87,40 @@ export default function ClientDetailsScreen({ clientId }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  async function loadDetails() {
+  useEffect(() => {
+    let isActive = true;
+
+    fetchClientDetails(clientId)
+      .then(({ profileData, clientSessions }) => {
+        if (!isActive) return;
+
+        setError('');
+        setProfile(profileData);
+        setSessions(clientSessions);
+      })
+      .catch((err) => {
+        if (isActive) {
+          setError(err.message || 'Unable to load client information.');
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [clientId]);
+
+  async function retryLoading() {
+    setLoading(true);
+    setError('');
+
     try {
-      setLoading(true);
-      setError('');
-
-      if (!clientId) {
-        throw new Error('No client ID was provided.');
-      }
-
-      const [profileData, sessionData] = await Promise.all([
-        getProfile(clientId),
-        getDiarySessions(),
-      ]);
-
+      const { profileData, clientSessions } = await fetchClientDetails(clientId);
       setProfile(profileData);
-
-      const clientSessions = (sessionData || []).filter(
-        (session) => session.client_id === clientId
-      );
-
       setSessions(clientSessions);
     } catch (err) {
       setError(err.message || 'Unable to load client information.');
@@ -96,10 +128,6 @@ export default function ClientDetailsScreen({ clientId }) {
       setLoading(false);
     }
   }
-
-  useEffect(() => {
-    loadDetails();
-  }, [clientId]);
 
   function openDiaryReview(sessionId) {
     router.push({
@@ -142,7 +170,7 @@ export default function ClientDetailsScreen({ clientId }) {
             {error || 'Client profile not found.'}
           </Text>
 
-          <Pressable style={styles.retryButton} onPress={loadDetails}>
+          <Pressable style={styles.retryButton} onPress={() => void retryLoading()}>
             <Text style={styles.retryText}>TRY AGAIN</Text>
           </Pressable>
         </View>

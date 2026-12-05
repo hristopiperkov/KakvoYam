@@ -226,7 +226,7 @@ export default function LoginScreen() {
 
         <View style={styles.registerContainer}>
           <Text style={styles.registerText}>
-            Don't have an account?
+            Don&apos;t have an account?
           </Text>
 
           <Pressable

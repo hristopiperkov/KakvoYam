@@ -53,6 +53,36 @@ const units = [
   { label: 'Other', value: 'other' },
 ];
 
+
+async function fetchDiaryDayData(dayId) {
+  if (!dayId) {
+    throw new Error('Diary day ID is missing.');
+  }
+
+  const dayData = await getDiaryDay(dayId);
+  const [sessionData, entryData] = await Promise.all([
+    getDiarySession(dayData.session_id),
+    getFoodEntries(dayData.id),
+  ]);
+
+  const entriesWithPhotos = await Promise.all(
+    (entryData || []).map(async (entry) => {
+      if (!entry.photo_path) {
+        return { ...entry, photoUrl: null };
+      }
+
+      try {
+        const photoUrl = await getMealPhotoUrl(entry.photo_path);
+        return { ...entry, photoUrl };
+      } catch {
+        return { ...entry, photoUrl: null, photoLoadError: true };
+      }
+    })
+  );
+
+  return { dayData, sessionData, entriesWithPhotos };
+}
+
 const mealLabels = Object.fromEntries(
   mealTypes.map((item) => [item.value, item.label])
 );
@@ -142,36 +172,41 @@ export default function DiaryDayDetailsScreen({ dayId }) {
 
   const isDraft = session?.status === 'draft';
 
-  async function loadDayData() {
+  useEffect(() => {
+    let isActive = true;
+
+    fetchDiaryDayData(dayId)
+      .then(({ dayData, sessionData, entriesWithPhotos }) => {
+        if (!isActive) return;
+
+        setError('');
+        setDay(dayData);
+        setSession(sessionData);
+        setEntries(entriesWithPhotos);
+      })
+      .catch((err) => {
+        if (isActive) {
+          setError(err.message || 'Unable to load this diary day.');
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [dayId]);
+
+  async function retryLoading() {
+    setLoading(true);
+    setError('');
+
     try {
-      setLoading(true);
-      setError('');
-
-      if (!dayId) {
-        throw new Error('Diary day ID is missing.');
-      }
-
-      const dayData = await getDiaryDay(dayId);
-      const [sessionData, entryData] = await Promise.all([
-        getDiarySession(dayData.session_id),
-        getFoodEntries(dayData.id),
-      ]);
-
-      const entriesWithPhotos = await Promise.all(
-        (entryData || []).map(async (entry) => {
-          if (!entry.photo_path) {
-            return { ...entry, photoUrl: null };
-          }
-
-          try {
-            const photoUrl = await getMealPhotoUrl(entry.photo_path);
-            return { ...entry, photoUrl };
-          } catch {
-            return { ...entry, photoUrl: null, photoLoadError: true };
-          }
-        })
-      );
-
+      const { dayData, sessionData, entriesWithPhotos } =
+        await fetchDiaryDayData(dayId);
       setDay(dayData);
       setSession(sessionData);
       setEntries(entriesWithPhotos);
@@ -181,10 +216,6 @@ export default function DiaryDayDetailsScreen({ dayId }) {
       setLoading(false);
     }
   }
-
-  useEffect(() => {
-    loadDayData();
-  }, [dayId]);
 
   function resetForm() {
     setMealType('breakfast');
@@ -505,7 +536,7 @@ export default function DiaryDayDetailsScreen({ dayId }) {
             color={Colors.danger || '#FF5555'}
           />
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable style={styles.primaryButton} onPress={loadDayData}>
+          <Pressable style={styles.primaryButton} onPress={() => void retryLoading()}>
             <Text style={styles.primaryButtonText}>TRY AGAIN</Text>
           </Pressable>
         </View>
