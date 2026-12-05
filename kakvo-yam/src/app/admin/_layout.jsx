@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -12,6 +13,7 @@ import useAuth from '../../contexts/auth-context/useAuth';
 
 export default function AdminLayout() {
   const { loading, isAuthenticated, role } = useAuth();
+  const insets = useSafeAreaInsets();
 
   if (loading) {
     return (
@@ -55,9 +57,9 @@ export default function AdminLayout() {
           backgroundColor: Colors.surface,
           borderTopColor: Colors.border,
           borderTopWidth: 1,
-          height: 76,
+          height: 76 + insets.bottom,
           paddingTop: 8,
-          paddingBottom: 8,
+          paddingBottom: Math.max(insets.bottom, 8),
         },
       }}
     >

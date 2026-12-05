@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import useAuth from '../../contexts/auth-context/useAuth';
@@ -6,6 +7,7 @@ import { Colors, Spacing } from '../../constants/theme';
 
 export default function ClientLayout() {
   const { loading, isAuthenticated, role } = useAuth();
+  const insets = useSafeAreaInsets();
 
   if (loading) {
     return (
@@ -48,9 +50,9 @@ export default function ClientLayout() {
         backgroundColor: Colors.surface,
         borderTopColor: Colors.border,
         borderTopWidth: 1,
-        height: 76,
+        height: 76 + insets.bottom,
         paddingTop: 8,
-        paddingBottom: 8,
+        paddingBottom: Math.max(insets.bottom, 8),
       },
     }}>
       <Tabs.Screen
