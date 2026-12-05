@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -94,155 +95,158 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
         >
 
-        <View style={styles.brand}>
-          <View style={styles.logo}>
-            <Text style={styles.logoText}>KY</Text>
-          </View>
-
-          <Text style={styles.brandName}>KAKVOYAM</Text>
-          <Text style={styles.brandSubtitle}>
-            YOUR FOOD. YOUR HABITS. YOUR HEALTH.
-          </Text>
-        </View>
-
-        {/* Heading */}
-        <View style={styles.heading}>
-          <Text style={styles.eyebrow}>WELCOME BACK</Text>
-
-          <Text style={styles.title}>
-            Good to see{'\n'}
-            you again.
-          </Text>
-
-          <Text style={styles.subtitle}>
-            Log in to continue tracking your food diary.
-          </Text>
-        </View>
-
-        <View style={styles.form}>
-        <View style={styles.field}>
-          <Text style={styles.label}>EMAIL ADDRESS</Text>
-
-          <TextInput
-            style={[
-              styles.input,
-              errors.email && styles.inputError,
-            ]}
-            placeholder="Enter your email"
-            placeholderTextColor={Colors.textMuted}
-            value={email}
-            onChangeText={(value) => {
-              setEmail(value);
-              setErrors((previous) => ({
-                ...previous,
-                email: '',
-              }));
-              setFormError('');
-            }}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-          />
-
-          {errors.email ? (
-            <Text style={styles.errorText}>{errors.email}</Text>
-          ) : null}
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>PASSWORD</Text>
-
-          <View
-            style={[
-              styles.passwordContainer,
-              errors.password && styles.inputError,
-            ]}
-          >
-            <TextInput
-              style={styles.passwordInput}
-              placeholder="Enter your password"
-              placeholderTextColor={Colors.textMuted}
-              value={password}
-              onChangeText={(value) => {
-                setPassword(value);
-                setErrors((previous) => ({
-                  ...previous,
-                  password: '',
-                }));
-                setFormError('');
-              }}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoComplete="current-password"
-              textContentType="password"
+          <View style={styles.brand}>
+            <Image
+              source={require('../../../assets/images/login-mascot.png')}
+              style={styles.logo}
+              resizeMode="contain"
+              accessibilityLabel="KakvoYam mascot logo"
             />
 
+            <Text style={styles.brandName}>KAKVOYAM</Text>
+            <Text style={styles.brandSubtitle}>
+              YOUR FOOD. YOUR HABITS. YOUR HEALTH.
+            </Text>
+          </View>
+
+          {/* Heading */}
+          <View style={styles.heading}>
+            <Text style={styles.eyebrow}>WELCOME BACK</Text>
+
+            <Text style={styles.title}>
+              Good to see{'\n'}
+              you again.
+            </Text>
+
+            <Text style={styles.subtitle}>
+              Log in to continue tracking your food diary.
+            </Text>
+          </View>
+
+          <View style={styles.form}>
+            <View style={styles.field}>
+              <Text style={styles.label}>EMAIL ADDRESS</Text>
+
+              <TextInput
+                style={[
+                  styles.input,
+                  errors.email && styles.inputError,
+                ]}
+                placeholder="Enter your email"
+                placeholderTextColor={Colors.textMuted}
+                value={email}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  setErrors((previous) => ({
+                    ...previous,
+                    email: '',
+                  }));
+                  setFormError('');
+                }}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+              />
+
+              {errors.email ? (
+                <Text style={styles.errorText}>{errors.email}</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.label}>PASSWORD</Text>
+
+              <View
+                style={[
+                  styles.passwordContainer,
+                  errors.password && styles.inputError,
+                ]}
+              >
+                <TextInput
+                  style={styles.passwordInput}
+                  placeholder="Enter your password"
+                  placeholderTextColor={Colors.textMuted}
+                  value={password}
+                  onChangeText={(value) => {
+                    setPassword(value);
+                    setErrors((previous) => ({
+                      ...previous,
+                      password: '',
+                    }));
+                    setFormError('');
+                  }}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoComplete="current-password"
+                  textContentType="password"
+                />
+
+                <Pressable
+                  onPress={() => setShowPassword(!showPassword)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showPassword ? 'Hide password' : 'Show password'
+                  }
+                  style={styles.passwordToggle}
+                >
+                  <Text style={styles.toggleText}>
+                    {showPassword ? 'HIDE' : 'SHOW'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {errors.password ? (
+                <Text style={styles.errorText}>
+                  {errors.password}
+                </Text>
+              ) : null}
+            </View>
+
+            {formError ? (
+              <View style={styles.errorContainer}>
+                <Text style={styles.errorText}>{formError}</Text>
+              </View>
+            ) : null}
+
             <Pressable
-              onPress={() => setShowPassword(!showPassword)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                showPassword ? 'Hide password' : 'Show password'
-              }
-              style={styles.passwordToggle}
+              onPress={handleLogin}
+              disabled={isSubmitting}
+              style={({ pressed }) => [
+                styles.loginButton,
+                pressed && styles.buttonPressed,
+                isSubmitting && styles.buttonDisabled,
+              ]}
             >
-              <Text style={styles.toggleText}>
-                {showPassword ? 'HIDE' : 'SHOW'}
-              </Text>
+              {isSubmitting ? (
+                <ActivityIndicator color={Colors.black} />
+              ) : (
+                <Text style={styles.loginButtonText}>
+                  LOG IN →
+                </Text>
+              )}
             </Pressable>
+
+            <View style={styles.registerContainer}>
+              <Text style={styles.registerText}>
+                Don&apos;t have an account?
+              </Text>
+
+              <Pressable
+                onPress={() => router.push('/auth/register')}
+              >
+                <Text style={styles.registerLink}>
+                  Register
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
-          {errors.password ? (
-            <Text style={styles.errorText}>
-              {errors.password}
-            </Text>
-          ) : null}
-        </View>
-
-        {formError ? (
-          <View style={styles.errorContainer}>
-            <Text style={styles.errorText}>{formError}</Text>
-          </View>
-        ) : null}
-
-        <Pressable
-          onPress={handleLogin}
-          disabled={isSubmitting}
-          style={({ pressed }) => [
-            styles.loginButton,
-            pressed && styles.buttonPressed,
-            isSubmitting && styles.buttonDisabled,
-          ]}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator color={Colors.black} />
-          ) : (
-            <Text style={styles.loginButtonText}>
-              LOG IN →
-            </Text>
-          )}
-        </Pressable>
-
-        <View style={styles.registerContainer}>
-          <Text style={styles.registerText}>
-            Don&apos;t have an account?
+          <Text style={styles.footer}>
+            FUEL YOUR BODY. BUILD BETTER HABITS.
           </Text>
-
-          <Pressable
-            onPress={() => router.push('/auth/register')}
-          >
-            <Text style={styles.registerLink}>
-              Register
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      <Text style={styles.footer}>
-        FUEL YOUR BODY. BUILD BETTER HABITS.
-      </Text>
-    </ScrollView>
+        </ScrollView>
       </KeyboardAvoidingView >
     </SafeAreaView >
   );
@@ -271,14 +275,10 @@ const styles = StyleSheet.create({
   },
 
   logo: {
-    width: 52,
-    height: 52,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
+  width: 86,
+  height: 69,
+  marginBottom: Spacing.md,
+},
 
   logoText: {
     color: Colors.black,

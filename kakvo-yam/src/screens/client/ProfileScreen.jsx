@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -41,9 +42,12 @@ export default function ProfileScreen() {
       subtitle="Your personal details and food preferences will live here."
     >
       <View style={styles.profileCard}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>KY</Text>
-        </View>
+        <Image
+          source={require('../../../assets/images/login-mascot.png')}
+          style={styles.avatar}
+          resizeMode="contain"
+          accessibilityLabel="KakvoYam mascot logo"
+        />
         <View style={styles.profileCopy}>
           <Text style={styles.profileName}>Your profile</Text>
           <Text style={styles.profileStatus}>PROFILE SETUP COMES NEXT</Text>
@@ -117,18 +121,8 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
   },
   avatar: {
-    alignItems: 'center',
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    height: 56,
-    justifyContent: 'center',
-    width: 56,
-  },
-  avatarText: {
-    color: Colors.black,
-    fontSize: 17,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    width: 64,
+    height: 64,
   },
   profileCopy: {
     flex: 1,
