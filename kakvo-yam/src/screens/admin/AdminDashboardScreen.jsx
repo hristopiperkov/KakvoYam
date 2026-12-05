@@ -57,9 +57,7 @@ export default function AdminDashboardScreen() {
       const data = await getAdminDashboardStats();
       setStats(data);
     } catch (err) {
-      setError(
-        err.message || 'Unable to load dashboard statistics.'
-      );
+      setError(err.message || 'Unable to load dashboard statistics.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -77,9 +75,7 @@ export default function AdminDashboardScreen() {
       })
       .catch((err) => {
         if (isActive) {
-          setError(
-            err.message || 'Unable to load dashboard statistics.'
-          );
+          setError(err.message || 'Unable to load dashboard statistics.');
         }
       })
       .finally(() => {
@@ -95,39 +91,15 @@ export default function AdminDashboardScreen() {
 
   return (
     <Screen
-      eyebrow="KAKVOYAM / ADMIN"
-      title="Dashboard."
+      eyebrow="KAKVOYAM / NUTRITIONIST"
+      title="Client Dashboard."
       subtitle="An overview of your clients and nutrition diary activity."
       refreshing={refreshing}
       onRefresh={() => loadStats(true)}
     >
-      <View style={styles.welcomeCard}>
-        <View style={styles.welcomeIcon}>
-          <Ionicons
-            name="grid-outline"
-            size={24}
-            color={Colors.primary}
-          />
-        </View>
-
-        <View style={styles.welcomeCopy}>
-          <Text style={styles.welcomeTitle}>
-            Practice overview
-          </Text>
-          <Text style={styles.welcomeSubtitle}>
-            Monitor client activity and submitted diaries.
-          </Text>
-        </View>
-      </View>
-
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>
-          KEY STATISTICS
-        </Text>
-
-        <Text style={styles.sectionHint}>
-          LIVE DATA
-        </Text>
+        <Text style={styles.sectionTitle}>KEY STATISTICS</Text>
+        <Text style={styles.sectionHint}>LIVE DATA</Text>
       </View>
 
       <View style={styles.statsGrid}>
@@ -152,19 +124,14 @@ export default function AdminDashboardScreen() {
               {stats ? stats[item.key] : '—'}
             </Text>
 
-            <Text style={styles.statLabel}>
-              {item.label}
-            </Text>
+            <Text style={styles.statLabel}>{item.label}</Text>
           </View>
         ))}
       </View>
 
       {loading && !stats && (
         <View style={styles.stateCard}>
-          <ActivityIndicator
-            size="small"
-            color={Colors.primary}
-          />
+          <ActivityIndicator size="small" color={Colors.primary} />
           <Text style={styles.stateText}>
             Loading dashboard statistics...
           </Text>
@@ -183,9 +150,7 @@ export default function AdminDashboardScreen() {
             <Text style={styles.errorTitle}>
               Unable to refresh dashboard
             </Text>
-            <Text style={styles.errorText}>
-              {error}
-            </Text>
+            <Text style={styles.errorText}>{error}</Text>
           </View>
 
           <Pressable
@@ -198,9 +163,7 @@ export default function AdminDashboardScreen() {
       )}
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>
-          QUICK ACTIONS
-        </Text>
+        <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
       </View>
 
       <Pressable
@@ -219,9 +182,7 @@ export default function AdminDashboardScreen() {
         </View>
 
         <View style={styles.actionCopy}>
-          <Text style={styles.actionTitle}>
-            Manage clients
-          </Text>
+          <Text style={styles.actionTitle}>Manage clients</Text>
           <Text style={styles.actionSubtitle}>
             View client accounts and open their diary records.
           </Text>
@@ -241,8 +202,7 @@ export default function AdminDashboardScreen() {
           color={Colors.primary}
         />
         <Text style={styles.footerText}>
-          Select a client to view their three-day food diary
-          and attached meal photographs.
+          Select a client to view their three-day food diary and attached meal photographs.
         </Text>
       </View>
     </Screen>
@@ -250,38 +210,6 @@ export default function AdminDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  welcomeCard: {
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceMuted,
-    borderColor: Colors.border,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: Spacing.md,
-    padding: Spacing.lg,
-  },
-  welcomeIcon: {
-    alignItems: 'center',
-    backgroundColor: Colors.accent,
-    borderRadius: Radius.lg,
-    height: 48,
-    justifyContent: 'center',
-    width: 48,
-  },
-  welcomeCopy: {
-    flex: 1,
-    gap: 5,
-  },
-  welcomeTitle: {
-    color: Colors.text,
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  welcomeSubtitle: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    lineHeight: 17,
-  },
   sectionHeader: {
     alignItems: 'center',
     flexDirection: 'row',
