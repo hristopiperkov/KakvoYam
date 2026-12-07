@@ -1,10 +1,13 @@
+
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ActivityIndicator,
   Image,
+  Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -16,8 +19,13 @@ import {
   getDiaryDays,
   getFoodEntries,
   getMealPhotoUrl,
+  markDiarySessionReviewed,
 } from '../../api/diary.api';
 
+import {
+  getNutritionReview,
+  saveNutritionReview,
+} from '../../api/nutrition.api';
 
 async function fetchDiaryReview(clientId, sessionId) {
   if (!clientId || !sessionId) {
@@ -30,7 +38,10 @@ async function fetchDiaryReview(clientId, sessionId) {
     throw new Error('This diary does not belong to the selected client.');
   }
 
-  const diaryDays = await getDiaryDays(sessionId);
+  const [diaryDays, reviewData] = await Promise.all([
+    getDiaryDays(sessionId),
+    getNutritionReview(sessionId),
+  ]);
 
   const daysWithEntries = await Promise.all(
     diaryDays.map(async (day) => {
@@ -58,7 +69,7 @@ async function fetchDiaryReview(clientId, sessionId) {
     })
   );
 
-  return { sessionData, daysWithEntries };
+  return { sessionData, daysWithEntries, reviewData };
 }
 
 function formatDate(value) {
@@ -86,17 +97,25 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [reviewData, setReviewData] = useState(null);
+  const [summary, setSummary] = useState('');
+  const [recommendations, setRecommendations] = useState('');
+  const [savingReview, setSavingReview] = useState(false);
 
   useEffect(() => {
     let isActive = true;
 
     fetchDiaryReview(clientId, sessionId)
-      .then(({ sessionData, daysWithEntries }) => {
+      .then(({ sessionData, daysWithEntries, reviewData: savedReview }) => {
         if (!isActive) return;
 
         setError('');
         setSession(sessionData);
         setDays(daysWithEntries);
+        setReviewData(savedReview);
+        setSummary(savedReview?.summary || '');
+        setRecommendations(savedReview?.recommendations || '');
       })
       .catch((err) => {
         if (isActive) {
@@ -119,13 +138,19 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
     setRefreshing(true);
 
     try {
-      const { sessionData, daysWithEntries } = await fetchDiaryReview(
-        clientId,
-        sessionId
-      );
+      const {
+        sessionData,
+        daysWithEntries,
+        reviewData: savedReview,
+      } = await fetchDiaryReview(clientId, sessionId);
+
       setError('');
       setSession(sessionData);
       setDays(daysWithEntries);
+      setReviewData(savedReview);
+      setSummary(savedReview?.summary || '');
+      setRecommendations(savedReview?.recommendations || '');
+      setSuccessMessage('');
     } catch (err) {
       setError(err.message || 'Unable to load this diary review.');
     } finally {
@@ -133,9 +158,65 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
     }
   }
 
+  async function handlePublishReview() {
+    if (!session || !['submitted', 'reviewed'].includes(session.status)) {
+      setError(
+        'The client must submit this diary before it can be reviewed.'
+      );
+      return;
+    }
+
+    const normalizedRecommendations = recommendations.trim();
+
+    if (!normalizedRecommendations) {
+      setError('Add recommendations before publishing the review.');
+      return;
+    }
+
+    try {
+      setSavingReview(true);
+      setError('');
+      setSuccessMessage('');
+
+      const savedReview = await saveNutritionReview({
+        session_id: session.id,
+        summary: summary.trim() || null,
+        recommendations: normalizedRecommendations,
+        is_published: true,
+      });
+
+      setReviewData(savedReview);
+
+      if (session.status === 'submitted') {
+        try {
+          const updatedSession = await markDiarySessionReviewed(session.id);
+          setSession(updatedSession);
+        } catch (statusError) {
+          throw new Error(
+            `The review was published, but the diary status could not be updated: ${statusError.message}`
+          );
+        }
+      }
+
+      setSuccessMessage(
+        session.status === 'submitted'
+          ? 'Review published. The diary is now marked as reviewed.'
+          : 'Published review updated successfully.'
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to publish the nutritionist review.');
+    } finally {
+      setSavingReview(false);
+    }
+  }
+
+  const canPublishReview = Boolean(
+    session && ['submitted', 'reviewed'].includes(session.status)
+  );
+
   if (loading) {
     return (
-      <Screen eyebrow="KAKVOYAM / ADMIN" title="Diary review.">
+      <Screen eyebrow="KAKVOYAM / NUTRITIONIST" title="Diary review.">
         <View style={styles.stateContainer}>
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.mutedText}>Loading diary review...</Text>
@@ -146,7 +227,7 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
 
   if (error && !session) {
     return (
-      <Screen eyebrow="KAKVOYAM / ADMIN" title="Diary review.">
+      <Screen eyebrow="KAKVOYAM / NUTRITIONIST" title="Diary review.">
         <View style={styles.stateCard}>
           <Ionicons
             name="alert-circle-outline"
@@ -166,7 +247,7 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
 
   return (
     <Screen
-      eyebrow="KAKVOYAM / ADMIN"
+      eyebrow="KAKVOYAM / NUTRITIONIST"
       title="Diary review."
       subtitle={`Session starting ${formatDate(session.start_date)}`}
       refreshing={refreshing}
@@ -314,6 +395,113 @@ export default function ClientDiaryReviewScreen({ clientId, sessionId }) {
           )}
         </View>
       ))}
+
+      <View style={styles.reviewCard}>
+        <View style={styles.reviewHeading}>
+          <View style={styles.reviewHeadingCopy}>
+            <Text style={styles.reviewTitle}>NUTRITIONIST FEEDBACK</Text>
+            <Text style={styles.reviewSubtitle}>
+              Publish recommendations for the client after reviewing the diary.
+            </Text>
+          </View>
+
+          {reviewData?.is_published && (
+            <Text style={styles.publishedBadge}>PUBLISHED</Text>
+          )}
+        </View>
+
+        {!canPublishReview ? (
+          <View style={styles.waitingCard}>
+            <Ionicons name="time-outline" size={19} color={Colors.textMuted} />
+            <Text style={styles.mutedText}>
+              The client has not submitted this diary yet. Feedback can be
+              published after submission.
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.fieldLabel}>SUMMARY (OPTIONAL)</Text>
+
+            <TextInput
+              style={[styles.reviewInput, styles.summaryInput]}
+              value={summary}
+              onChangeText={(value) => {
+                setSummary(value);
+                setError('');
+                setSuccessMessage('');
+              }}
+              placeholder="Brief summary of the client's food diary..."
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              maxLength={500}
+              editable={!savingReview}
+              textAlignVertical="top"
+            />
+
+            <Text style={styles.fieldLabel}>RECOMMENDATIONS *</Text>
+
+            <TextInput
+              style={[styles.reviewInput, styles.recommendationsInput]}
+              value={recommendations}
+              onChangeText={(value) => {
+                setRecommendations(value);
+                setError('');
+                setSuccessMessage('');
+              }}
+              placeholder="Write practical nutrition recommendations for the client..."
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              maxLength={3000}
+              editable={!savingReview}
+              textAlignVertical="top"
+            />
+
+            {!!successMessage && (
+              <View style={styles.successCard}>
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={18}
+                  color={Colors.primary}
+                />
+                <Text style={styles.successText}>{successMessage}</Text>
+              </View>
+            )}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.publishButton,
+                pressed && !savingReview && styles.publishButtonPressed,
+                savingReview && styles.publishButtonDisabled,
+              ]}
+              onPress={() => void handlePublishReview()}
+              disabled={savingReview}
+              accessibilityRole="button"
+            >
+              {savingReview ? (
+                <ActivityIndicator color={Colors.black} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="checkmark-done-outline"
+                    size={19}
+                    color={Colors.black}
+                  />
+                  <Text style={styles.publishButtonText}>
+                    {session.status === 'reviewed'
+                      ? 'UPDATE PUBLISHED REVIEW'
+                      : 'PUBLISH REVIEW & MARK AS REVIEWED'}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+
+            <Text style={styles.reviewFootnote}>
+              Publishing makes the recommendations visible to the client and
+              marks the diary as reviewed.
+            </Text>
+          </>
+        )}
+      </View>
     </Screen>
   );
 }
@@ -392,6 +580,113 @@ const styles = StyleSheet.create({
   },
   reviewed: {
     color: Colors.success,
+  },
+  reviewCard: {
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    gap: Spacing.md,
+    padding: Spacing.lg,
+  },
+  reviewHeading: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'space-between',
+  },
+  reviewHeadingCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  reviewTitle: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  reviewSubtitle: {
+    color: Colors.textMuted,
+    fontSize: 10,
+    lineHeight: 16,
+  },
+  publishedBadge: {
+    color: Colors.primary,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  waitingCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  fieldLabel: {
+    color: Colors.textMuted,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  reviewInput: {
+    backgroundColor: Colors.surfaceMuted,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    color: Colors.text,
+    fontSize: 12,
+    lineHeight: 18,
+    padding: Spacing.md,
+  },
+  summaryInput: {
+    minHeight: 76,
+  },
+  recommendationsInput: {
+    minHeight: 140,
+  },
+  publishButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    minHeight: 50,
+    padding: Spacing.md,
+  },
+  publishButtonPressed: {
+    opacity: 0.75,
+  },
+  publishButtonDisabled: {
+    opacity: 0.55,
+  },
+  publishButtonText: {
+    color: Colors.black,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    textAlign: 'center',
+  },
+  reviewFootnote: {
+    color: Colors.textMuted,
+    fontSize: 9,
+    lineHeight: 14,
+  },
+  successCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  successText: {
+    color: Colors.primary,
+    flex: 1,
+    fontSize: 10,
+    lineHeight: 16,
   },
   submittedCard: {
     alignItems: 'center',

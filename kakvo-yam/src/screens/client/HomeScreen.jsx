@@ -1,8 +1,21 @@
+import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import Screen, { screenStyles } from '../../components/common/Screen';
 import { Colors, Radius, Spacing } from '../../constants/theme';
+import {
+  getDiarySessions,
+  getDiaryDays,
+  getFoodEntries,
+} from '../../api/diary.api';
 
 const steps = [
   {
@@ -13,21 +26,117 @@ const steps = [
   {
     number: '02',
     title: 'Complete three days',
-    description: 'Save your progress as you go.',
+    description: 'Add at least one food entry to each day.',
   },
   {
     number: '03',
     title: 'Submit for review',
-    description: 'Your nutritionist can review your diary.',
+    description: 'Your nutritionist can review your diary and publish feedback.',
   },
 ];
 
+async function fetchHomeProgress() {
+  const sessions = await getDiarySessions();
+  const latestSession = sessions?.[0];
+
+  if (!latestSession) {
+    return {
+      hasDiary: false,
+      mealCount: 0,
+      daysCompleted: 0,
+      status: null,
+    };
+  }
+
+  const days = await getDiaryDays(latestSession.id);
+
+  const dayStats = await Promise.all(
+    (days || []).map(async (day) => {
+      const entries = await getFoodEntries(day.id);
+
+      return {
+        dayNumber: Number(day.day_number),
+        entryCount: entries.length,
+      };
+    })
+  );
+
+  return {
+    hasDiary: true,
+    mealCount: dayStats.reduce(
+      (total, day) => total + day.entryCount,
+      0
+    ),
+    daysCompleted: [1, 2, 3].filter((dayNumber) =>
+      dayStats.some(
+        (day) =>
+          day.dayNumber === dayNumber && day.entryCount > 0
+      )
+    ).length,
+    status: latestSession.status,
+  };
+}
+
 export default function HomeScreen() {
+  const [stats, setStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      fetchHomeProgress()
+        .then((data) => {
+          if (isActive) {
+            setStats(data);
+            setError('');
+          }
+        })
+        .catch((err) => {
+          if (isActive) {
+            setError(
+              err.message || 'Unable to load your diary progress.'
+            );
+          }
+        })
+        .finally(() => {
+          if (isActive) setLoading(false);
+        });
+
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
+
+  async function refreshProgress() {
+    setRefreshing(true);
+
+    try {
+      const data = await fetchHomeProgress();
+      setStats(data);
+      setError('');
+    } catch (err) {
+      setError(
+        err.message || 'Unable to refresh your diary progress.'
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const daysCompleted = stats?.daysCompleted ?? 0;
+  const mealCount = stats?.mealCount ?? 0;
+
   return (
     <Screen
       eyebrow="KAKVOYAM  /  FOOD DIARY"
       title="Fuel your body."
       subtitle="Track what you eat. Build a clearer picture of your everyday habits."
+      refreshing={refreshing}
+      onRefresh={() => void refreshProgress()}
     >
       <View style={styles.heroCard}>
         <View style={styles.heroTopRow}>
@@ -35,42 +144,107 @@ export default function HomeScreen() {
           <View style={styles.liveDot} />
         </View>
 
-        <Text style={styles.heroTitle}>Small details. Clearer picture.</Text>
+        <Text style={styles.heroTitle}>
+          Small details. Clearer picture.
+        </Text>
+
         <Text style={styles.heroText}>
           Record your meals, snacks and drinks. Your nutritionist can review
-          everything after you submit it.
+          everything after you submit your completed diary.
         </Text>
 
         <View style={styles.progressHeader}>
           <Text style={styles.progressLabel}>DIARY PROGRESS</Text>
-          <Text style={styles.progressValue}>0 / 3 DAYS</Text>
+          <Text style={styles.progressValue}>
+            {loading || !stats ? '—' : `${daysCompleted} / 3 DAYS`}
+          </Text>
         </View>
+
         <View style={styles.progressTrack}>
-          <View style={styles.progressSegment} />
-          <View style={styles.progressSegment} />
-          <View style={styles.progressSegment} />
+          {[1, 2, 3].map((dayNumber) => (
+            <View
+              key={dayNumber}
+              style={[
+                styles.progressSegment,
+                dayNumber <= daysCompleted &&
+                  styles.progressSegmentDone,
+              ]}
+            />
+          ))}
         </View>
+
+        {stats?.status && (
+          <Text style={styles.statusText}>
+            Latest diary: {stats.status.toUpperCase()}
+          </Text>
+        )}
 
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/client/diary')}
-          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+          style={({ pressed }) => [
+            styles.button,
+            pressed && styles.buttonPressed,
+          ]}
         >
           <Text style={styles.buttonText}>Open my diary</Text>
-          <Ionicons name="arrow-forward" size={18} color={Colors.black} />
+          <Ionicons
+            name="arrow-forward"
+            size={18}
+            color={Colors.black}
+          />
         </Pressable>
       </View>
+
+      {!!error && (
+        <View style={styles.errorCard}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={18}
+            color={Colors.danger}
+          />
+          <Text style={styles.errorText}>{error}</Text>
+          <Pressable onPress={() => void refreshProgress()}>
+            <Text style={styles.retryText}>RETRY</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>MEALS LOGGED</Text>
-          <Text style={styles.statValue}>0</Text>
-          <Text style={styles.statHint}>Across all days</Text>
+
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+            />
+          ) : (
+            <Text style={styles.statValue}>
+              {stats ? mealCount : '—'}
+            </Text>
+          )}
+
+          <Text style={styles.statHint}>Latest diary</Text>
         </View>
+
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>DAYS COMPLETED</Text>
-          <Text style={[styles.statValue, styles.greenValue]}>0/3</Text>
-          <Text style={styles.statHint}>Three-day diary</Text>
+
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+            />
+          ) : (
+            <Text style={[styles.statValue, styles.greenValue]}>
+              {stats ? `${daysCompleted}/3` : '—'}
+            </Text>
+          )}
+
+          <Text style={styles.statHint}>
+            Days with food entries
+          </Text>
         </View>
       </View>
 
@@ -83,11 +257,16 @@ export default function HomeScreen() {
         {steps.map((step) => (
           <View key={step.number} style={styles.stepRow}>
             <View style={styles.stepNumber}>
-              <Text style={styles.stepNumberText}>{step.number}</Text>
+              <Text style={styles.stepNumberText}>
+                {step.number}
+              </Text>
             </View>
+
             <View style={styles.stepCopy}>
               <Text style={styles.stepTitle}>{step.title}</Text>
-              <Text style={screenStyles.muted}>{step.description}</Text>
+              <Text style={screenStyles.muted}>
+                {step.description}
+              </Text>
             </View>
           </View>
         ))}
@@ -161,6 +340,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 7,
   },
+  progressSegmentDone: {
+    backgroundColor: Colors.primary,
+  },
+  statusText: {
+    color: Colors.primary,
+    fontSize: 10,
+    fontWeight: '800',
+  },
   button: {
     alignItems: 'center',
     alignSelf: 'flex-start',
@@ -179,6 +366,27 @@ const styles = StyleSheet.create({
   buttonText: {
     color: Colors.black,
     fontSize: 14,
+    fontWeight: '900',
+  },
+  errorCard: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  errorText: {
+    color: Colors.danger,
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 17,
+  },
+  retryText: {
+    color: Colors.primary,
+    fontSize: 9,
     fontWeight: '900',
   },
   statsRow: {

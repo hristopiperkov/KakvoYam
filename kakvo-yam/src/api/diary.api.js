@@ -99,15 +99,77 @@ export async function deleteFoodEntry(entryId) {
 }
 
 export async function submitDiarySession(sessionId) {
+  if (!sessionId) {
+    throw new Error('Diary session ID is missing.');
+  }
+
+  const days = await getDiaryDays(sessionId);
+  const expectedDayNumbers = [1, 2, 3];
+  const actualDayNumbers = new Set((days || []).map((day) => Number(day.day_number)));
+
+  if (
+    days?.length !== 3 ||
+    expectedDayNumbers.some((dayNumber) => !actualDayNumbers.has(dayNumber))
+  ) {
+    throw new Error('This diary does not contain all three days. Please refresh and try again.');
+  }
+
+  const dayEntryCounts = await Promise.all(
+    days.map(async (day) => ({
+      dayNumber: Number(day.day_number),
+      count: (await getFoodEntries(day.id)).length,
+    }))
+  );
+
+  const incompleteDays = dayEntryCounts
+    .filter((day) => day.count === 0)
+    .map((day) => day.dayNumber)
+    .sort((a, b) => a - b);
+
+  if (incompleteDays.length > 0) {
+    throw new Error(
+      `Add at least one food entry to Day${incompleteDays.length > 1 ? 's' : ''} ${incompleteDays.join(', ')} before submitting.`
+    );
+  }
+
   const { data, error } = await supabase
     .from('diary_sessions')
     .update({ status: 'submitted' })
     .eq('id', sessionId)
+    .eq('status', 'draft')
     .select()
-    .single();
+    .maybeSingle();
 
   if (error) throw error;
+
+  if (!data) {
+    throw new Error('This diary is no longer a draft. Refresh your diary list and try again.');
+  }
+
   return data;
+}
+
+export async function markDiarySessionReviewed(sessionId) {
+  if (!sessionId) {
+    throw new Error('Diary session ID is missing.');
+  }
+
+  const { data, error } = await supabase
+    .from('diary_sessions')
+    .update({ status: 'reviewed' })
+    .eq('id', sessionId)
+    .eq('status', 'submitted')
+    .select()
+    .maybeSingle();
+
+  if (error) throw error;
+
+  if (data) return data;
+
+  const currentSession = await getDiarySession(sessionId);
+  if (currentSession.status === 'reviewed') return currentSession;
+
+  throw new Error('Only submitted diaries can be marked as reviewed.');
 }
 
 export async function uploadMealPhoto(diaryDayId, imageAsset) {
@@ -126,7 +188,6 @@ export async function uploadMealPhoto(diaryDayId, imageAsset) {
     throw new Error('Image data is missing. Please select the photo again.');
   }
 
-  // Expo ImagePicker returns JPEG data when the base64 option is enabled.
   const filePath = `${user.id}/${diaryDayId}/${Date.now()}-${Math.random()
     .toString(36)
     .slice(2)}.jpg`;

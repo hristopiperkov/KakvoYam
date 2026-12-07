@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,15 +19,15 @@ const goalLabels = {
   maintenance: 'Maintenance',
   muscle_gain: 'Muscle gain',
   general_health: 'General health',
-  other: 'Other',
+  other: 'Other (including weight gain)',
 };
 
 const activityLabels = {
-  sedentary: 'Sedentary',
-  light: 'Light activity',
-  moderate: 'Moderate activity',
-  active: 'Active',
-  very_active: 'Very active',
+  sedentary: 'Sedentary (0–1 days/week)',
+  light: 'Light activity (1–2 days/week)',
+  moderate: 'Moderate activity (3–4 days/week)',
+  active: 'Active (5–6 days/week)',
+  very_active: 'Very active (daily training / physical work)',
 };
 
 const statusColors = {
@@ -45,7 +45,6 @@ function formatDate(value) {
 
   return new Date(year, month - 1, day).toLocaleDateString();
 }
-
 
 async function fetchClientDetails(clientId) {
   if (!clientId) {
@@ -87,32 +86,31 @@ export default function ClientDetailsScreen({ clientId }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let isActive = true;
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
 
-    fetchClientDetails(clientId)
-      .then(({ profileData, clientSessions }) => {
-        if (!isActive) return;
+      fetchClientDetails(clientId)
+        .then(({ profileData, clientSessions }) => {
+          if (!isActive) return;
+          setError('');
+          setProfile(profileData);
+          setSessions(clientSessions);
+        })
+        .catch((err) => {
+          if (isActive) {
+            setError(err.message || 'Unable to load client information.');
+          }
+        })
+        .finally(() => {
+          if (isActive) setLoading(false);
+        });
 
-        setError('');
-        setProfile(profileData);
-        setSessions(clientSessions);
-      })
-      .catch((err) => {
-        if (isActive) {
-          setError(err.message || 'Unable to load client information.');
-        }
-      })
-      .finally(() => {
-        if (isActive) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, [clientId]);
+      return () => {
+        isActive = false;
+      };
+    }, [clientId])
+  );
 
   async function retryLoading() {
     setLoading(true);
@@ -141,7 +139,7 @@ export default function ClientDetailsScreen({ clientId }) {
 
   if (loading) {
     return (
-      <Screen eyebrow="KAKVOYAM / ADMIN" title="Client details.">
+      <Screen eyebrow="KAKVOYAM / NUTRITIONIST" title="Client details.">
         <View style={styles.stateContainer}>
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.stateText}>
@@ -155,7 +153,7 @@ export default function ClientDetailsScreen({ clientId }) {
   if (error || !profile) {
     return (
       <Screen
-        eyebrow="KAKVOYAM / ADMIN"
+        eyebrow="KAKVOYAM / NUTRITIONIST"
         title="Client details."
         subtitle="Unable to retrieve this client's information."
       >
@@ -188,7 +186,7 @@ export default function ClientDetailsScreen({ clientId }) {
 
   return (
     <Screen
-      eyebrow="KAKVOYAM / ADMIN"
+      eyebrow="KAKVOYAM / NUTRITIONIST"
       title="Client details."
       subtitle="Review personal information and food diary activity."
     >

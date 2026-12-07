@@ -1,4 +1,3 @@
-
 import {
   useState,
   useEffect,
@@ -22,7 +21,6 @@ import { getProfile } from '../../api/profile.api';
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
-
   const [authLoading, setAuthLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -61,15 +59,11 @@ export default function AuthProvider({ children }) {
     getSession()
       .then((currentSession) => {
         if (!isMounted || receivedAuthEvent) return;
-
         applySession(currentSession);
       })
       .catch((authError) => {
         if (!isMounted || receivedAuthEvent) return;
-
-        setError(
-          authError.message || 'Unable to restore session.'
-        );
+        setError(authError.message || 'Unable to restore session.');
       })
       .finally(() => {
         if (isMounted && !receivedAuthEvent) {
@@ -85,12 +79,9 @@ export default function AuthProvider({ children }) {
 
   useEffect(() => {
     const userId = session?.user?.id;
-
     let isActive = true;
 
-    if (!userId) {
-      return;
-    }
+    if (!userId) return undefined;
 
     const loadProfile = async () => {
       setProfileLoading(true);
@@ -105,18 +96,14 @@ export default function AuthProvider({ children }) {
       } catch (profileError) {
         if (isActive) {
           setProfile(null);
-          setError(
-            profileError.message || 'Unable to load profile.'
-          );
+          setError(profileError.message || 'Unable to load profile.');
         }
       } finally {
-        if (isActive) {
-          setProfileLoading(false);
-        }
+        if (isActive) setProfileLoading(false);
       }
     };
 
-    loadProfile();
+    void loadProfile();
 
     return () => {
       isActive = false;
@@ -156,44 +143,31 @@ export default function AuthProvider({ children }) {
     }
   }, []);
 
-  // Refresh profile information
   const refreshProfile = useCallback(async () => {
     const userId = session?.user?.id;
 
     if (!userId) return null;
 
-    setProfileLoading(true);
     setError(null);
 
     try {
       const userProfile = await getProfile(userId);
-
       setProfile(userProfile);
-
       return userProfile;
     } catch (profileError) {
-      setError(
-        profileError.message || 'Unable to refresh profile.'
-      );
-
+      setError(profileError.message || 'Unable to refresh profile.');
       throw profileError;
-    } finally {
-      setProfileLoading(false);
     }
   }, [session?.user?.id]);
 
-  // Values shared with the application
   const value = useMemo(() => ({
     session,
     user: session?.user ?? null,
     profile,
     role: profile?.role ?? null,
-
     loading: authLoading || profileLoading,
     error,
-
     isAuthenticated: Boolean(session?.user),
-
     login,
     register,
     logout,

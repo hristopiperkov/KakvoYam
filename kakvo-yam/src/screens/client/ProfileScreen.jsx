@@ -45,7 +45,7 @@ const activityLevelOptions = [
 
 const dietaryGoalOptions = [
   { value: 'weight_loss', label: 'Weight loss' },
-  { value: 'weight_gain', label: 'Weight gain' },
+  { value: 'other', label: 'Other (including weight gain)' },
   { value: 'maintenance', label: 'Weight maintenance' },
   { value: 'muscle_gain', label: 'Muscle gain' },
   { value: 'general_health', label: 'General health' },
@@ -385,7 +385,7 @@ export default function ProfileScreen() {
               color={Colors.primary}
             />
             <Text style={styles.roleBadgeText}>
-              {isAdmin ? 'ADMINISTRATOR' : 'CLIENT ACCOUNT'}
+              {isAdmin ? 'NUTRITIONIST' : 'CLIENT ACCOUNT'}
             </Text>
           </View>
         </View>

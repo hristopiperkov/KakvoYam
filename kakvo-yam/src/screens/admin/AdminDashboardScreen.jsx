@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import Screen from '../../components/common/Screen';
 import { Colors, Radius, Spacing } from '../../constants/theme';
@@ -64,30 +64,31 @@ export default function AdminDashboardScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    let isActive = true;
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
 
-    getAdminDashboardStats()
-      .then((data) => {
-        if (isActive) {
-          setStats(data);
-        }
-      })
-      .catch((err) => {
-        if (isActive) {
-          setError(err.message || 'Unable to load dashboard statistics.');
-        }
-      })
-      .finally(() => {
-        if (isActive) {
-          setLoading(false);
-        }
-      });
+      getAdminDashboardStats()
+        .then((data) => {
+          if (isActive) {
+            setStats(data);
+            setError('');
+          }
+        })
+        .catch((err) => {
+          if (isActive) {
+            setError(err.message || 'Unable to load dashboard statistics.');
+          }
+        })
+        .finally(() => {
+          if (isActive) setLoading(false);
+        });
 
-    return () => {
-      isActive = false;
-    };
-  }, []);
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
 
   return (
     <Screen

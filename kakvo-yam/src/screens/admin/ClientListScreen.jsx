@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useRouter } from 'expo-router';
+
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -20,32 +21,33 @@ export default function ClientListScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let isActive = true;
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
 
-    getClients()
-      .then((data) => {
-        if (!isActive) return;
+      getClients()
+        .then((data) => {
+          if (!isActive) return;
+          setError('');
+          setClients(data || []);
+        })
+        .catch((err) => {
+          if (isActive) {
+            setError(err.message || 'Unable to load clients.');
+          }
+        })
+        .finally(() => {
+          if (isActive) {
+            setLoading(false);
+            setRefreshing(false);
+          }
+        });
 
-        setError('');
-        setClients(data || []);
-      })
-      .catch((err) => {
-        if (isActive) {
-          setError(err.message || 'Unable to load clients.');
-        }
-      })
-      .finally(() => {
-        if (isActive) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, []);
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
 
   async function loadClients() {
     try {
@@ -80,7 +82,7 @@ export default function ClientListScreen() {
 
   return (
     <Screen
-      eyebrow="KAKVOYAM / ADMIN"
+      eyebrow="KAKVOYAM / NUTRITIONIST"
       title="Clients."
       subtitle="Manage your clients and review their nutrition progress."
       refreshing={refreshing}
