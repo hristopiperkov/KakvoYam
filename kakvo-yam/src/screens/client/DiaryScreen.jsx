@@ -1,4 +1,3 @@
-
 import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -15,6 +14,7 @@ import {
 
 import Screen from '../../components/common/Screen';
 import { Colors, Radius, Spacing } from '../../constants/theme';
+import { getPublishedNutritionReview } from '../../api/nutrition.api';
 
 import {
   getDiarySessions,
@@ -29,7 +29,14 @@ import {
 // -----------------------------------------------------------------------------
 
 async function fetchDiarySessionWithDays(session) {
-  const days = await getDiaryDays(session.id);
+  // Review loading is deliberately isolated from diary loading. If the client
+  // SELECT policy is missing, their diary history can still load normally.
+  const [days, reviewResult] = await Promise.all([
+    getDiaryDays(session.id),
+    getPublishedNutritionReview(session.id)
+      .then((review) => ({ review, loadFailed: false }))
+      .catch(() => ({ review: null, loadFailed: true })),
+  ]);
 
   const daysWithCounts = await Promise.all(
     (days || []).map(async (day) => {
@@ -45,6 +52,8 @@ async function fetchDiarySessionWithDays(session) {
   return {
     ...session,
     days: daysWithCounts,
+    publishedReview: reviewResult.review,
+    reviewLoadFailed: reviewResult.loadFailed,
   };
 }
 
@@ -705,6 +714,76 @@ export default function DiaryScreen() {
                     </Text>
                   </View>
                 )}
+
+                {/* Published nutritionist feedback */}
+
+                {session.publishedReview?.is_published ? (
+                  <View style={styles.reviewCard}>
+                    <View style={styles.reviewCardHeader}>
+                      <View style={styles.reviewHeading}>
+                        <Ionicons
+                          name="clipboard-outline"
+                          size={21}
+                          color={Colors.primary}
+                        />
+                        <Text style={styles.reviewTitle}>
+                          NUTRITIONIST FEEDBACK
+                        </Text>
+                      </View>
+
+                      <Text style={styles.reviewPublishedBadge}>
+                        PUBLISHED
+                      </Text>
+                    </View>
+
+                    {!!session.publishedReview.summary?.trim() && (
+                      <View style={styles.reviewContentSection}>
+                        <Text style={styles.reviewFieldLabel}>
+                          SUMMARY
+                        </Text>
+                        <Text style={styles.reviewBodyText}>
+                          {session.publishedReview.summary}
+                        </Text>
+                      </View>
+                    )}
+
+                    {!!session.publishedReview.recommendations?.trim() && (
+                      <View style={styles.reviewContentSection}>
+                        <Text style={styles.reviewFieldLabel}>
+                          RECOMMENDATIONS
+                        </Text>
+                        <Text style={styles.reviewBodyText}>
+                          {session.publishedReview.recommendations}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                ) : session.status !== 'draft' && session.reviewLoadFailed ? (
+                  <View style={styles.reviewNotice}>
+                    <Ionicons
+                      name="alert-circle-outline"
+                      size={19}
+                      color={Colors.textMuted}
+                    />
+                    <Text style={styles.reviewNoticeText}>
+                      Feedback could not be loaded. Pull down to refresh. If
+                      this continues, the app&apos;s client read permissions may
+                      need to be checked.
+                    </Text>
+                  </View>
+                ) : session.status === 'reviewed' ? (
+                  <View style={styles.reviewNotice}>
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={19}
+                      color={Colors.textMuted}
+                    />
+                    <Text style={styles.reviewNoticeText}>
+                      No published feedback is available yet. Pull down to
+                      refresh if your nutritionist has just published it.
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             );
           })
@@ -1044,6 +1123,71 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     lineHeight: 17,
+  },
+  reviewCard: {
+    backgroundColor: Colors.surface,
+    borderColor: Colors.primary,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    gap: Spacing.md,
+    marginTop: Spacing.xs,
+    padding: Spacing.lg,
+  },
+  reviewCardHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'space-between',
+  },
+  reviewHeading: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  reviewTitle: {
+    color: Colors.text,
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  reviewPublishedBadge: {
+    color: Colors.primary,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  reviewContentSection: {
+    gap: Spacing.xs,
+  },
+  reviewFieldLabel: {
+    color: Colors.primary,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  reviewBodyText: {
+    color: Colors.text,
+    fontSize: 12,
+    lineHeight: 19,
+  },
+  reviewNotice: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+    padding: Spacing.md,
+  },
+  reviewNoticeText: {
+    color: Colors.textMuted,
+    flex: 1,
+    fontSize: 10,
+    lineHeight: 16,
   },
   stateContainer: {
     alignItems: 'center',

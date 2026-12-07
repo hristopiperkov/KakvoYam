@@ -28,14 +28,31 @@ export async function saveNutritionReview(review) {
 
   const query = existingReview
     ? supabase
-        .from('nutrition_reviews')
-        .update(updates)
-        .eq('session_id', session_id)
+      .from('nutrition_reviews')
+      .update(updates)
+      .eq('session_id', session_id)
     : supabase
-        .from('nutrition_reviews')
-        .insert({ session_id, ...updates });
+      .from('nutrition_reviews')
+      .insert({ session_id, ...updates });
 
   const { data, error } = await query.select().single();
+
+  if (error) throw error;
+
+  return data;
+}
+
+export async function getPublishedNutritionReview(sessionId) {
+  if (!sessionId) {
+    throw new Error('Diary session ID is required.');
+  }
+
+  const { data, error } = await supabase
+    .from('nutrition_reviews')
+    .select('summary, recommendations, is_published')
+    .eq('session_id', sessionId)
+    .eq('is_published', true)
+    .maybeSingle();
 
   if (error) throw error;
 
