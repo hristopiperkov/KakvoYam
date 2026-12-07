@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+
+import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,27 +15,81 @@ import {
 
 import Screen from '../../components/common/Screen';
 import { Colors, Radius, Spacing } from '../../constants/theme';
+
 import {
   getDiarySessions,
   getDiaryDays,
+  getFoodEntries,
   createDiarySession,
+  submitDiarySession,
 } from '../../api/diary.api';
 
+// -----------------------------------------------------------------------------
+// Data fetching
+// -----------------------------------------------------------------------------
+
+async function fetchDiarySessionWithDays(session) {
+  const days = await getDiaryDays(session.id);
+
+  const daysWithCounts = await Promise.all(
+    (days || []).map(async (day) => {
+      const entries = await getFoodEntries(day.id);
+
+      return {
+        ...day,
+        entryCount: entries.length,
+      };
+    })
+  );
+
+  return {
+    ...session,
+    days: daysWithCounts,
+  };
+}
 
 async function fetchDiarySessionsWithDays() {
   const data = await getDiarySessions();
 
   return Promise.all(
-    (data || []).map(async (session) => {
-      const days = await getDiaryDays(session.id);
-
-      return {
-        ...session,
-        days,
-      };
-    })
+    (data || []).map(fetchDiarySessionWithDays)
   );
 }
+
+// -----------------------------------------------------------------------------
+// Diary progress
+// -----------------------------------------------------------------------------
+
+function getDiaryProgress(session) {
+  const days = session.days || [];
+
+  const daysByNumber = new Map(
+    days.map((day) => [Number(day.day_number), day])
+  );
+
+  const expectedDays = [1, 2, 3];
+
+  const completedDays = expectedDays.filter(
+    (dayNumber) =>
+      (daysByNumber.get(dayNumber)?.entryCount || 0) > 0
+  ).length;
+
+  const canSubmit =
+    days.length === 3 &&
+    expectedDays.every(
+      (dayNumber) =>
+        (daysByNumber.get(dayNumber)?.entryCount || 0) > 0
+    );
+
+  return {
+    completedDays,
+    canSubmit,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Formatting helpers
+// -----------------------------------------------------------------------------
 
 function formatDatabaseDate(date) {
   const year = date.getFullYear();
@@ -55,11 +111,19 @@ function formatDate(value) {
   });
 }
 
+// -----------------------------------------------------------------------------
+// Status colors
+// -----------------------------------------------------------------------------
+
 const statusColors = {
   draft: Colors.textMuted,
   submitted: '#E5B84B',
   reviewed: Colors.success,
 };
+
+// -----------------------------------------------------------------------------
+// Diary Screen
+// -----------------------------------------------------------------------------
 
 export default function DiaryScreen() {
   const router = useRouter();
@@ -68,44 +132,59 @@ export default function DiaryScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [submittingId, setSubmittingId] = useState(null);
+
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
   const [startDate, setStartDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  useEffect(() => {
-    let isActive = true;
+  // ---------------------------------------------------------------------------
+  // Automatically refresh diaries when returning to the screen
+  // ---------------------------------------------------------------------------
 
-    fetchDiarySessionsWithDays()
-      .then((sessionsWithDays) => {
-        if (!isActive) return;
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
 
-        setError('');
-        setSessions(sessionsWithDays);
-      })
-      .catch((err) => {
-        if (isActive) {
-          setError(err.message || 'Unable to load your food diaries.');
-        }
-      })
-      .finally(() => {
-        if (isActive) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      });
+      fetchDiarySessionsWithDays()
+        .then((sessionsWithDays) => {
+          if (!isActive) return;
 
-    return () => {
-      isActive = false;
-    };
-  }, []);
+          setError('');
+          setSessions(sessionsWithDays);
+        })
+        .catch((err) => {
+          if (isActive) {
+            setError(
+              err.message || 'Unable to load your food diaries.'
+            );
+          }
+        })
+        .finally(() => {
+          if (isActive) {
+            setLoading(false);
+            setRefreshing(false);
+          }
+        });
+
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
+
+  // ---------------------------------------------------------------------------
+  // Pull to refresh
+  // ---------------------------------------------------------------------------
 
   async function refreshDiaries() {
     setRefreshing(true);
 
     try {
       const sessionsWithDays = await fetchDiarySessionsWithDays();
+
       setError('');
       setSessions(sessionsWithDays);
     } catch (err) {
@@ -114,6 +193,10 @@ export default function DiaryScreen() {
       setRefreshing(false);
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Date picker
+  // ---------------------------------------------------------------------------
 
   function handleDateChange(event, selectedDate) {
     if (Platform.OS !== 'ios') {
@@ -125,6 +208,10 @@ export default function DiaryScreen() {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Create diary
+  // ---------------------------------------------------------------------------
+
   async function handleCreateDiary() {
     try {
       setCreating(true);
@@ -135,27 +222,104 @@ export default function DiaryScreen() {
         formatDatabaseDate(startDate)
       );
 
-      const newDays = await getDiaryDays(newSession.id);
+      const newSessionWithDetails =
+        await fetchDiarySessionWithDays(newSession);
 
       setSessions((previous) => [
-        {
-          ...newSession,
-          days: newDays,
-        },
+        newSessionWithDetails,
         ...previous,
       ]);
 
-      setSuccessMessage('Your three-day diary has been created.');
+      setSuccessMessage(
+        'Your three-day diary has been created.'
+      );
     } catch (err) {
-      setError(err.message || 'Unable to create your diary.');
+      setError(
+        err.message || 'Unable to create your diary.'
+      );
     } finally {
       setCreating(false);
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Submit diary
+  // ---------------------------------------------------------------------------
+
+  async function performSubmitDiary(session) {
+    if (submittingId) return;
+
+    try {
+      setSubmittingId(session.id);
+      setError('');
+      setSuccessMessage('');
+
+      const updatedSession = await submitDiarySession(session.id);
+
+      setSessions((previous) =>
+        previous.map((item) =>
+          item.id === session.id
+            ? { ...item, ...updatedSession }
+            : item
+        )
+      );
+
+      setSuccessMessage(
+        'Your diary has been submitted to your nutritionist.'
+      );
+    } catch (err) {
+      setError(
+        err.message ||
+          'Unable to submit your diary. Please try again.'
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Confirm submission
+  // ---------------------------------------------------------------------------
+
+  function confirmSubmitDiary(session) {
+    if (submittingId) return;
+
+    const { canSubmit } = getDiaryProgress(session);
+
+    if (!canSubmit) {
+      setError(
+        'Add at least one food entry to each of the three days before submitting.'
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Submit your three-day diary?',
+      'After submission, you will no longer be able to edit or delete its food entries. Your nutritionist will be able to review it.',
+      [
+        {
+          text: 'Keep editing',
+          style: 'cancel',
+        },
+        {
+          text: 'Submit diary',
+          onPress: () => void performSubmitDiary(session),
+        },
+      ]
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Navigation
+  // ---------------------------------------------------------------------------
+
   function openDiaryDay(dayId) {
     router.push(`/client/diary/${dayId}`);
   }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
 
   return (
     <Screen
@@ -165,9 +329,13 @@ export default function DiaryScreen() {
       refreshing={refreshing}
       onRefresh={() => void refreshDiaries()}
     >
+      {/* Diary overview */}
+
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
-          <Text style={styles.summaryLabel}>DIARY OVERVIEW</Text>
+          <Text style={styles.summaryLabel}>
+            DIARY OVERVIEW
+          </Text>
 
           <View style={styles.statusPill}>
             <View
@@ -175,21 +343,29 @@ export default function DiaryScreen() {
                 styles.statusDot,
                 {
                   backgroundColor: sessions[0]
-                    ? statusColors[sessions[0].status] || Colors.textMuted
+                    ? statusColors[sessions[0].status] ||
+                      Colors.textMuted
                     : Colors.textMuted,
                 },
               ]}
             />
+
             <Text style={styles.statusText}>
-              {sessions[0]?.status?.toUpperCase() || 'NOT STARTED'}
+              {sessions[0]?.status?.toUpperCase() ||
+                'NOT STARTED'}
             </Text>
           </View>
         </View>
 
         <View style={styles.summaryBottom}>
           <View>
-            <Text style={styles.summaryValue}>{sessions.length}</Text>
-            <Text style={styles.summaryCaption}>TOTAL DIARIES</Text>
+            <Text style={styles.summaryValue}>
+              {sessions.length}
+            </Text>
+
+            <Text style={styles.summaryCaption}>
+              TOTAL DIARIES
+            </Text>
           </View>
 
           <Ionicons
@@ -200,8 +376,12 @@ export default function DiaryScreen() {
         </View>
       </View>
 
+      {/* Create new diary */}
+
       <View style={styles.createCard}>
-        <Text style={styles.sectionTitle}>START A NEW DIARY</Text>
+        <Text style={styles.sectionTitle}>
+          START A NEW DIARY
+        </Text>
 
         <Text style={styles.description}>
           Choose the first day of your three-day food diary.
@@ -210,6 +390,7 @@ export default function DiaryScreen() {
         <Pressable
           style={styles.dateButton}
           onPress={() => setShowDatePicker(true)}
+          disabled={creating}
         >
           <Ionicons
             name="calendar-outline"
@@ -233,7 +414,9 @@ export default function DiaryScreen() {
             <DateTimePicker
               value={startDate}
               mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'calendar'}
+              display={
+                Platform.OS === 'ios' ? 'spinner' : 'calendar'
+              }
               maximumDate={new Date()}
               onChange={handleDateChange}
               themeVariant="dark"
@@ -244,7 +427,9 @@ export default function DiaryScreen() {
                 style={styles.pickerDone}
                 onPress={() => setShowDatePicker(false)}
               >
-                <Text style={styles.pickerDoneText}>DONE</Text>
+                <Text style={styles.pickerDoneText}>
+                  DONE
+                </Text>
               </Pressable>
             )}
           </View>
@@ -267,11 +452,16 @@ export default function DiaryScreen() {
                 size={20}
                 color={Colors.black}
               />
-              <Text style={styles.createButtonText}>CREATE 3-DAY DIARY</Text>
+
+              <Text style={styles.createButtonText}>
+                CREATE 3-DAY DIARY
+              </Text>
             </>
           )}
         </Pressable>
       </View>
+
+      {/* Success message */}
 
       {!!successMessage && (
         <View style={styles.successCard}>
@@ -280,9 +470,14 @@ export default function DiaryScreen() {
             size={20}
             color={Colors.primary}
           />
-          <Text style={styles.successText}>{successMessage}</Text>
+
+          <Text style={styles.successText}>
+            {successMessage}
+          </Text>
         </View>
       )}
+
+      {/* Error message */}
 
       {!!error && (
         <View style={styles.errorCard}>
@@ -291,20 +486,36 @@ export default function DiaryScreen() {
             size={20}
             color={Colors.danger}
           />
-          <Text style={styles.errorText}>{error}</Text>
+
+          <Text style={styles.errorText}>
+            {error}
+          </Text>
         </View>
       )}
 
+      {/* Diary history */}
+
       <View style={styles.daysSection}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>YOUR DIARY HISTORY</Text>
-          <Text style={styles.sectionHint}>PULL DOWN TO REFRESH</Text>
+          <Text style={styles.sectionTitle}>
+            YOUR DIARY HISTORY
+          </Text>
+
+          <Text style={styles.sectionHint}>
+            PULL DOWN TO REFRESH
+          </Text>
         </View>
 
         {loading ? (
           <View style={styles.stateContainer}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={styles.stateText}>Loading your diaries...</Text>
+            <ActivityIndicator
+              size="large"
+              color={Colors.primary}
+            />
+
+            <Text style={styles.stateText}>
+              Loading your diaries...
+            </Text>
           </View>
         ) : sessions.length === 0 ? (
           <View style={styles.emptyCard}>
@@ -313,74 +524,194 @@ export default function DiaryScreen() {
               size={32}
               color={Colors.textMuted}
             />
-            <Text style={styles.emptyTitle}>No diaries yet</Text>
+
+            <Text style={styles.emptyTitle}>
+              No diaries yet
+            </Text>
+
             <Text style={styles.stateText}>
               Create your first three-day food diary above.
             </Text>
           </View>
         ) : (
-          sessions.map((session) => (
-            <View key={session.id} style={styles.sessionSection}>
-              <View style={styles.sessionHeader}>
-                <View style={styles.sessionInfo}>
-                  <Text style={styles.sessionTitle}>
-                    Diary starting {formatDate(session.start_date)}
-                  </Text>
-                  <Text style={styles.sessionSubtitle}>
-                    Three consecutive days
-                  </Text>
+          sessions.map((session) => {
+            const {
+              completedDays,
+              canSubmit,
+            } = getDiaryProgress(session);
+
+            const isSubmitting = submittingId === session.id;
+
+            return (
+              <View
+                key={session.id}
+                style={styles.sessionSection}
+              >
+                {/* Session heading */}
+
+                <View style={styles.sessionHeader}>
+                  <View style={styles.sessionInfo}>
+                    <Text style={styles.sessionTitle}>
+                      Diary starting {formatDate(session.start_date)}
+                    </Text>
+
+                    <Text style={styles.sessionSubtitle}>
+                      Three consecutive days
+                    </Text>
+                  </View>
+
+                  <View style={styles.sessionStatus}>
+                    <Text
+                      style={[
+                        styles.sessionStatusText,
+                        {
+                          color:
+                            statusColors[session.status] ||
+                            Colors.textMuted,
+                        },
+                      ]}
+                    >
+                      {(session.status || 'unknown').toUpperCase()}
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={styles.sessionStatus}>
-                  <Text
-                    style={[
-                      styles.sessionStatusText,
-                      {
-                        color:
-                          statusColors[session.status] || Colors.textMuted,
-                      },
+                {/* Diary days */}
+
+                {(session.days || []).map((day) => (
+                  <Pressable
+                    key={day.id}
+                    style={({ pressed }) => [
+                      styles.dayCard,
+                      pressed && styles.buttonPressed,
                     ]}
+                    onPress={() => openDiaryDay(day.id)}
                   >
-                    {(session.status || 'unknown').toUpperCase()}
-                  </Text>
-                </View>
+                    <View style={styles.dayNumber}>
+                      <Text style={styles.dayNumberText}>
+                        {String(day.day_number).padStart(2, '0')}
+                      </Text>
+                    </View>
+
+                    <View style={styles.dayCopy}>
+                      <Text style={styles.dayTitle}>
+                        Day {day.day_number}
+                      </Text>
+
+                      <Text style={styles.daySubtitle}>
+                        {formatDate(day.diary_date)} ·{' '}
+                        {day.entryCount || 0}{' '}
+                        {(day.entryCount || 0) === 1
+                          ? 'entry'
+                          : 'entries'}
+                      </Text>
+                    </View>
+
+                    <Ionicons
+                      name="chevron-forward"
+                      size={20}
+                      color={Colors.textMuted}
+                    />
+                  </Pressable>
+                ))}
+
+                {/* Submission progress and button */}
+
+                {session.status === 'draft' && (
+                  <View style={styles.submitPanel}>
+                    <View style={styles.submitCopy}>
+                      <Text style={styles.submitTitle}>
+                        {completedDays} of 3 days completed
+                      </Text>
+
+                      <View style={styles.progressTrack}>
+                        {[1, 2, 3].map((dayNumber) => (
+                          <View
+                            key={dayNumber}
+                            style={[
+                              styles.progressSegment,
+                              dayNumber <= completedDays &&
+                                styles.progressSegmentDone,
+                            ]}
+                          />
+                        ))}
+                      </View>
+
+                      <Text style={styles.submitHint}>
+                        Add at least one food entry to each day to enable submission.
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.submitButton,
+                        (!canSubmit || isSubmitting) &&
+                          styles.submitButtonDisabled,
+                        pressed &&
+                          canSubmit &&
+                          styles.buttonPressed,
+                      ]}
+                      onPress={() => confirmSubmitDiary(session)}
+                      disabled={!canSubmit || isSubmitting}
+                      accessibilityRole="button"
+                    >
+                      {isSubmitting ? (
+                        <ActivityIndicator color={Colors.black} />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name="send-outline"
+                            size={17}
+                            color={Colors.black}
+                          />
+
+                          <Text style={styles.submitButtonText}>
+                            SUBMIT TO NUTRITIONIST
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
+                )}
+
+                {/* Submitted status */}
+
+                {session.status === 'submitted' && (
+                  <View style={styles.statusNotice}>
+                    <Ionicons
+                      name="time-outline"
+                      size={19}
+                      color="#E5B84B"
+                    />
+
+                    <Text style={styles.statusNoticeText}>
+                      Submitted to your nutritionist. Your diary is now read-only.
+                    </Text>
+                  </View>
+                )}
+
+                {/* Reviewed status */}
+
+                {session.status === 'reviewed' && (
+                  <View style={styles.statusNotice}>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={19}
+                      color={Colors.success}
+                    />
+
+                    <Text style={styles.statusNoticeText}>
+                      Your nutritionist has reviewed this diary.
+                    </Text>
+                  </View>
+                )}
               </View>
-
-              {(session.days || []).map((day) => (
-                <Pressable
-                  key={day.id}
-                  style={({ pressed }) => [
-                    styles.dayCard,
-                    pressed && styles.buttonPressed,
-                  ]}
-                  onPress={() => openDiaryDay(day.id)}
-                >
-                  <View style={styles.dayNumber}>
-                    <Text style={styles.dayNumberText}>
-                      {String(day.day_number).padStart(2, '0')}
-                    </Text>
-                  </View>
-
-                  <View style={styles.dayCopy}>
-                    <Text style={styles.dayTitle}>
-                      Day {day.day_number}
-                    </Text>
-                    <Text style={styles.daySubtitle}>
-                      {formatDate(day.diary_date)} · Add your meals
-                    </Text>
-                  </View>
-
-                  <Ionicons
-                    name="chevron-forward"
-                    size={20}
-                    color={Colors.textMuted}
-                  />
-                </Pressable>
-              ))}
-            </View>
-          ))
+            );
+          })
         )}
       </View>
+
+      {/* Helpful information */}
 
       <View style={styles.tipCard}>
         <Ionicons
@@ -388,6 +719,7 @@ export default function DiaryScreen() {
           size={20}
           color={Colors.primary}
         />
+
         <Text style={styles.tipText}>
           Include meals, snacks, drinks and approximate quantities. Every
           detail helps your nutritionist understand your eating habits.
@@ -396,6 +728,10 @@ export default function DiaryScreen() {
     </Screen>
   );
 }
+
+// -----------------------------------------------------------------------------
+// Styles
+// -----------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
   summaryCard: {
@@ -636,6 +972,78 @@ const styles = StyleSheet.create({
   daySubtitle: {
     color: Colors.textMuted,
     fontSize: 10,
+  },
+  progressTrack: {
+    flexDirection: 'row',
+    gap: 6,
+    marginVertical: Spacing.xs,
+  },
+  progressSegment: {
+    backgroundColor: '#41434A',
+    borderRadius: Radius.pill,
+    flex: 1,
+    height: 6,
+  },
+  progressSegmentDone: {
+    backgroundColor: Colors.primary,
+  },
+  submitPanel: {
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    gap: Spacing.md,
+    marginTop: Spacing.xs,
+    padding: Spacing.md,
+  },
+  submitCopy: {
+    gap: 4,
+  },
+  submitTitle: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  submitHint: {
+    color: Colors.textMuted,
+    fontSize: 10,
+    lineHeight: 16,
+  },
+  submitButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    minHeight: 48,
+    padding: Spacing.md,
+  },
+  submitButtonDisabled: {
+    opacity: 0.4,
+  },
+  submitButtonText: {
+    color: Colors.black,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  statusNotice: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+    padding: Spacing.md,
+  },
+  statusNoticeText: {
+    color: Colors.textMuted,
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 17,
   },
   stateContainer: {
     alignItems: 'center',
