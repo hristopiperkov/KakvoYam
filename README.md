@@ -1,41 +1,44 @@
 # KakvoYam
 
-A React Native mobile application where clients record their meals in a three-day food diary and nutritionists can review client information, diary entries, and attached meal photos.
+A React Native mobile application where clients record meals in a three-day food diary and nutritionists can review client information, diary entries, and meal photos.
 
 Final project for [SoftUni React Native](https://softuni.bg/).
 
-**APK Download:** _Add the public APK download link here after the Android build is generated._
+## 📥 Download
 
-**Repository:** https://github.com/hristopiperkov/KakvoYam
+**KakvoYam v1.0.0 – Android APK**
 
-## Test Accounts
+[GitHub Release](https://github.com/hristopiperkov/KakvoYam/releases/tag/v1.0.0) · [MediaFire](https://www.mediafire.com/file/7om4isszi9dudjv/KakvoYamv2.apk/file) · [Google Drive](https://drive.google.com/file/d/1iw1tAjawdMMMAc5iYD-C4RCLtqQIZNxW/view?usp=sharing) · [Expo Build](https://expo.dev/accounts/hristopiperkov/projects/kakvo-yam/builds/aabd2d74-869e-4dec-ac36-254d24daff1e)
 
-Admin:
-john@abv.bg
-password: asdasd
+## 💻 Repository
 
-Client:
-tosho@abv.bg
-password: 123456
+[GitHub – KakvoYam](https://github.com/hristopiperkov/KakvoYam)
 
-## Documentation
+## 🧪 Test Accounts
 
-### Architecture
+| Role | Email | Password |
+| --- | --- | --- |
+| Nutrisionist | john@abv.bg | asdasd |
+| Client | tosho@abv.bg | 123456 |
+
+## 📚 Documentation
+
+### 🏗️ Architecture
 
 Built with React Native, Expo, Expo Router, and Supabase.
 
-- `src/app/` — file-based routes and navigation layouts.
-- `src/screens/` — authentication, client, and administrator screens.
-- `src/components/` — shared UI components, including the scrollable screen container.
-- `src/contexts/auth-context/` — authentication provider and shared session state.
-- `src/api/` — Supabase authentication, profile, diary, and storage requests.
-- `src/constants/` — theme values and meal-related constants.
+- `src/app/` — File-based routes and navigation.
+- `src/screens/` — Authentication, client, and administrator screens.
+- `src/components/` — Reusable UI components.
+- `src/contexts/auth-context/` — Authentication context and session management.
+- `src/api/` — Supabase requests.
+- `src/constants/` — Theme and application constants.
 
-Supabase provides authentication, PostgreSQL data storage, and Storage for meal photos. The application reads its Supabase URL and publishable key from environment variables.
+Supabase provides authentication, PostgreSQL database storage, and Storage for meal photos.
 
-### Installation
+### ⚙️ Installation
 
-Requires Node.js and npm. The Expo application is inside the `kakvo-yam/` directory of this repository.
+Requires Node.js and npm.
 
 ```bash
 git clone https://github.com/hristopiperkov/KakvoYam.git
@@ -43,248 +46,173 @@ cd KakvoYam/kakvo-yam
 npm ci
 ```
 
-Create a local `.env` file from the example:
+Create a local `.env` file using `.env.example`:
 
 ```bash
 cp .env.example .env
 ```
 
-On Windows PowerShell, use:
+On Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Add the project's Supabase values to `.env`:
+Configure Supabase:
 
 ```env
 EXPO_PUBLIC_SUPABASE_URL=your_supabase_project_url
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 ```
 
-The `.env` file is ignored by Git. Never commit private keys, passwords, or other secrets. The publishable key is intended for client applications, but database access must still be protected by correctly configured Supabase Row Level Security policies.
-
-Start the development server:
+Start development:
 
 ```bash
 npx expo start
 ```
 
-Clear the Metro cache when troubleshooting bundling issues:
-
-```bash
-npx expo start -c
-```
-
-Run the project lint check:
+Run lint:
 
 ```bash
 npm run lint
 ```
 
-### Backend Setup
+Clear the Metro cache when troubleshooting:
 
-The application expects a Supabase project with authentication enabled and the following data resources:
+```bash
+npx expo start -c
+```
 
-- `profiles` — user profile information and the `client` / `admin` role.
-- `diary_sessions` — a client's diary sessions.
-- `diary_days` — the individual days belonging to a diary session.
-- `food_entries` — meal records belonging to a diary day.
-- `meal-photos` Storage bucket — uploaded meal images.
+Keep `.env` private. Database access must be protected by Supabase Row Level Security (RLS).
 
-The database relationships, profile creation logic, diary-day creation logic, and Row Level Security policies must be configured in Supabase. The client-side route guards control the visible application navigation; they do not replace backend authorization policies.
+### 🗄️ Backend
 
-## Functional Guide
+**Backend:** Supabase (Authentication, PostgreSQL, and Storage).
+
+| Resource | Purpose |
+| --- | --- |
+| `profiles` | User profiles and roles |
+| `diary_sessions` | Three-day diary sessions |
+| `diary_days` | Individual diary days |
+| `food_entries` | Meal records |
+| `meal-photos` | Meal image storage |
+
+Database relationships, profile and diary-day creation logic, and RLS policies must be configured in Supabase.
+
+## 📖 Functional Guide
 
 ### 1. Project Overview
 
-**Application Name:** KakvoYam  
-**Application Category / Topic:** Health, nutrition, and food diary.
+**Application:** KakvoYam  
+**Category:** Health, nutrition, and food diary.
 
-**Main Purpose:** KakvoYam helps clients record their meals, snacks, drinks, quantities, preparation details, and meal photos over a three-day diary period. Nutritionists can access client records and review the submitted food diary information, including attached photos.
+KakvoYam allows clients to record meals, quantities, preparation details, and photos over three days. Nutritionists can access client records and review submitted food diaries.
 
 ### 2. User Access & Permissions
 
-**Guest (Not Authenticated):**
+**Guest:** Access to Login and Register screens. Client and administrator areas require authentication.
 
-Guests can access the Login and Register screens. The application does not expose the client or administrator areas before authentication.
+**Client:** Home, Diary, and Profile tabs. Clients can create diary sessions, manage food entries, and attach meal photos. Editing and deletion are available while a diary session is in `draft` status.
 
-**Authenticated Client:**
-
-Clients have three main tabs:
-
-- **Home** — an introduction to the three-day diary process and a shortcut to the diary.
-- **Diary** — view existing diary sessions, create a new three-day diary, and open individual diary days.
-- **Profile** — account screen with the logout action. Profile editing is not currently implemented in this screen.
-
-Clients can create food entries and edit or delete their own draft diary entries. They can attach a photo using the camera or photo library. Entries are read-only when the associated diary session is not in `draft` status.
-
-**Authenticated Administrator:**
-
-Administrators have three main tabs:
-
-- **Dashboard** — administrator landing screen; currently a structural placeholder.
-- **Clients** — retrieve and browse registered client accounts.
-- **Profile** — account screen with the logout action.
-
-From the Clients section, an administrator can open a client's details and then open a diary session to inspect its days, meal details, and available photos. The diary review screen is read-only; administrator comments and review submission are not currently exposed in the UI.
+**Administrator:** Dashboard, Clients, and Profile tabs. Administrators can browse clients and review their diary sessions, days, meals, and photos. Diary review is read-only.
 
 ### 3. Authentication & Session Handling
 
-**Authentication Flow:**
-
-1. On startup, `AuthProvider` restores the current Supabase session and subscribes to authentication state changes.
-2. While authentication and the user's profile are loading, the application displays a loading state.
-3. Guests are redirected to Login. Authenticated users are routed according to their profile role: `client` or `admin`.
-4. Login and registration use Supabase Authentication. A profile record is associated with the authenticated user through the project's backend profile setup.
-5. Logout calls Supabase sign-out and returns the user to the authentication flow.
-
-**Session Persistence:**
-
-The Supabase client is configured with `persistSession` and `autoRefreshToken`. The project installs Expo SQLite's local-storage implementation before creating the Supabase client, allowing the authentication session to persist between app launches.
+- Supabase Auth handles registration, login, and logout.
+- `AuthProvider` restores the session and listens for authentication changes.
+- Guests are redirected to Login; authenticated users are routed according to their `client` or `admin` role.
+- Supabase sessions persist between app launches using Expo SQLite local storage, `persistSession`, and `autoRefreshToken`.
 
 ### 4. Navigation Structure
 
-**Root Navigation Logic:**
+Expo Router provides a root Stack with authentication, client, and administrator route groups.
 
-Expo Router provides file-based navigation. The root Stack contains the index route and the authentication, client, and administrator route groups. The root route checks authentication state and redirects to the appropriate section.
+Role-based bottom tabs:
 
-**Main Navigation:**
+- **Client:** Home, Diary, Profile.
+- **Admin:** Dashboard, Clients, Profile.
 
-Authenticated users are separated into role-specific bottom tab navigators:
+Nested Stacks support diary details and administrator client/diary review flows.
 
-- Client Tabs: Home, Diary, Profile.
-- Administrator Tabs: Dashboard, Clients, Profile.
+**Parameterized Routes:**
 
-**Nested Navigation:**
-
-Stack navigators are nested inside the client Diary section and administrator Clients section. These stacks provide the list-to-details flows while preserving the parent tab navigation.
-
-**Main Routes:**
-
-| Route | Screen | Access |
-| --- | --- | --- |
-| `/` | Role-based redirect | Public entry point |
-| `/auth/login` | Login | Guest only |
-| `/auth/register` | Register | Guest only |
-| `/client` | Client Home | Client |
-| `/client/diary` | Diary sessions | Client |
-| `/client/diary/[dayId]` | Diary day details and food entries | Client; dynamic route |
-| `/client/profile` | Client account and logout | Client |
-| `/admin` | Administrator dashboard placeholder | Admin |
-| `/admin/clients` | Client list | Admin |
-| `/admin/clients/[clientId]` | Client details and diary sessions | Admin; dynamic route |
-| `/admin/clients/[clientId]/diaries/[sessionId]` | Client diary review | Admin; dynamic route |
-| `/admin/profile` | Administrator account and logout | Admin |
+- `/client/diary/[dayId]`
+- `/admin/clients/[clientId]`
+- `/admin/clients/[clientId]/diaries/[sessionId]`
 
 ### 5. List → Details Flow
 
-**Client Diary Flow:**
-
-The Diary screen fetches the authenticated client's diary sessions and their associated days. Selecting a day opens the diary details screen. The selected `dayId` is passed as a route parameter and used to retrieve the day, its diary session, and its food entries.
-
-**Administrator Client Flow:**
-
-The Clients screen fetches client profiles. Selecting a client opens the details screen with the selected `clientId`. The details screen loads the client's profile and diary sessions. Selecting a diary session opens the review screen with both `clientId` and `sessionId` route parameters.
+- **Client:** Diary sessions → Diary day → Food entries. The selected `dayId` is passed through route parameters.
+- **Admin:** Client list → Client details → Diary review. The `clientId` and `sessionId` are passed through route parameters.
 
 ### 6. Data Source & Backend
 
-**Backend Type:** Real backend — Supabase.
+**Backend:** Real backend using Supabase.
 
-Supabase Authentication manages user registration, login, logout, and persisted sessions. Supabase PostgreSQL stores profiles, diary sessions, diary days, and food entries. Supabase Storage stores meal photographs in the `meal-photos` bucket.
+- **Supabase Auth** — Authentication and session management.
+- **PostgreSQL** — User profiles, diary sessions, diary days, and food entries.
+- **Supabase Storage** — Meal photographs.
 
 ### 7. Data Operations (CRUD)
 
-**Read (GET):**
+- **Read (GET):** Retrieve diary sessions, days, food entries, client profiles, and diary reviews.
+- **Create (POST):** Create three-day diary sessions and food entries with optional photos.
+- **Update (PATCH):** Edit food entries belonging to draft sessions.
+- **Delete (DELETE):** Delete draft food entries and attempt to remove associated images.
 
-- The client Diary screen loads diary sessions and their days.
-- The diary day screen loads a selected day, its parent session, and its food entries.
-- The administrator Clients screen loads client profiles.
-- Client Details loads one profile and the client's diary sessions.
-- Diary Review loads the selected session, its days, food entries, and signed photo URLs.
-
-**Create (POST):**
-
-- A client chooses a start date and creates a new three-day diary session.
-- A client adds food entries to a diary day with meal type, food name, quantity, unit, optional time, preparation, notes, homemade status, and an optional photo.
-- A selected meal photo is uploaded to Supabase Storage and its storage path is saved with the food entry.
-
-**Update (PATCH):**
-
-- A client can edit an existing food entry while its diary session is in `draft` status.
-- The form is prefilled with the selected entry's current values. After a successful update, the entry is updated in the screen state.
-
-**Delete (DELETE):**
-
-- A client can delete a food entry while its diary session is in `draft` status.
-- If the entry has an associated photo, the application also attempts to remove that photo from Supabase Storage.
-
-**Refresh and UI States:**
-
-The client Diary and administrator Clients lists support pull-to-refresh. Data-loading screens display activity indicators, and data errors are shown in the UI with retry actions where implemented. Empty lists and days without entries have dedicated empty states.
+Diary and client lists support pull-to-refresh. Loading, error, retry, and empty states are implemented where applicable.
 
 ### 8. Forms & Validation
 
-**Forms Used:**
+**Forms:** Registration, login, diary creation, and food-entry creation/editing.
 
-- Registration.
-- Login.
-- Create a three-day diary (start-date selection).
-- Create and edit food entries.
-
-**Validation Rules:**
-
-| Field | Rules |
+| Field | Validation |
 | --- | --- |
-| Full name | Required; at least 2 characters after trimming |
-| Email | Required; must match the email format check |
-| Registration password | Required; minimum 6 characters |
-| Confirm password | Required; must match the password |
-| Food name | Required; maximum 120 characters |
-| Quantity | Required; must be a finite number greater than zero |
-| Meal time | Optional; when provided, must use `HH:MM` 24-hour format |
-
-At least three fields have dedicated validation, including complex rules such as password length and matching confirmation. Validation messages are displayed beside the relevant fields or in the form error area.
+| Full name | Required, minimum 2 characters |
+| Email | Required, valid email format |
+| Password | Required, minimum 6 characters |
+| Confirm password | Must match password |
+| Food name | Required, maximum 120 characters |
+| Quantity | Required, positive finite number |
+| Meal time | Optional, `HH:MM` format |
 
 ### 9. React Native UI & Input Controls
 
-The application uses controlled React Native inputs and component state for forms. Login and registration screens use `KeyboardAvoidingView`, `ScrollView`, and safe-area handling to keep fields accessible while the keyboard is visible. The shared `Screen` component provides safe-area layout, keyboard avoidance, and optional pull-to-refresh support.
-
-Additional input controls include:
-
-- Native `DateTimePicker` for selecting the start date of a diary.
-- Custom selection modals for meal type and quantity unit.
-- A toggle control for marking a food entry as homemade.
-
-The root layout configures the light-content status bar to match the dark application theme.
+- Controlled inputs and component state.
+- `KeyboardAvoidingView` and `ScrollView`.
+- Safe-area and status-bar configuration.
+- Native `DateTimePicker`.
+- Custom meal-type and quantity-unit selection modals.
+- Homemade toggle control.
 
 ### 10. Native Device Features
 
-**Used Native Feature(s):** Camera and Image Picker.
+**Camera / Image Picker**
 
-**Usage Description:**
+Clients can take meal photos using the camera or select images from the photo library.
 
-The food-entry form allows clients to take a meal photo with the device camera or choose an existing image from the photo library. The application requests the relevant device permission, checks that image data is available, limits the selected image to 5 MB, uploads it to Supabase Storage, and displays a signed image URL in the diary and administrator review screens.
+The application handles permissions, limits images to 5 MB, uploads photos to Supabase Storage, and displays signed image URLs.
 
 ### 11. Typical User Flow
 
-1. A client registers or logs in.
-2. The client opens Diary and creates a three-day diary by selecting its starting date.
-3. The client opens each diary day and adds meals, quantities, times, notes, and optional photographs.
-4. The client can edit or delete food entries while the diary session remains in draft status.
-5. An administrator logs in, opens Clients, selects a client, and opens one of the client's diary sessions to review the recorded information and meal photos.
-6. Either user can log out from the Profile tab.
+1. Client registers or logs in.
+2. Creates a three-day diary.
+3. Adds meals, quantities, notes, and optional photos.
+4. Edits or deletes entries while the diary is in draft status.
+5. Administrator selects a client and reviews their diary.
+6. Users can log out from Profile.
 
 ### 12. Error & Edge Case Handling
 
-- **Authentication errors:** Login and registration display validation and backend error messages. Route layouts wait for authentication/profile loading before redirecting.
-- **Network or data errors:** Screens display error messages instead of silently treating failed requests as successful. Retry controls are available on relevant loading/error screens.
-- **Empty data:** The client diary, client list, and diary day screens display empty-state messages when there are no records.
-- **Missing route parameters:** Detail screens validate required IDs before requesting records and show an error state when an identifier is missing or invalid.
-- **Unavailable photos:** If a photo cannot be uploaded or its signed URL cannot be retrieved, the form or review screen displays an appropriate message.
-- **Read-only diaries:** Food-entry editing and deletion are limited to diary sessions with `draft` status.
+- **Authentication:** Displays login and registration errors and protects authenticated routes.
+- **Network:** Loading and error states with retry actions where implemented.
+- **Empty data:** Dedicated empty states for diaries, clients, and food entries.
+- **Invalid routes:** Validates required IDs and handles missing records.
+- **Photos:** Handles upload and image retrieval failures.
+- **Read-only sessions:** Editing and deleting food entries are limited to draft sessions.
 
-## Author
+## 👨‍💻 Author
 
-**Hristo Piperkov**  
-GitHub: https://github.com/hristopiperkov
+**Hristo Piperkov**
+
+[GitHub Profile](https://github.com/hristopiperkov)
