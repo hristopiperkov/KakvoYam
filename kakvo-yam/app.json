@@ -27,7 +27,7 @@
         {
           "backgroundColor": "#101114",
           "image": "./assets/images/splash.png",
-          "imageWidth": 360,
+          "imageWidth": 200,
           "resizeMode": "contain"
         }
       ],
