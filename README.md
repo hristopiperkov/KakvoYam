@@ -14,7 +14,7 @@ Final project for [SoftUni React Native](https://softuni.bg/).
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Nutrisionist | john@abv.bg | asdasd |
+| Nutritionist | john@abv.bg | asdasd |
 | Client | tosho@abv.bg | 123456 |
 
 ## 📚 Documentation
