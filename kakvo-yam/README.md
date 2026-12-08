@@ -10,10 +10,6 @@ Final project for [SoftUni React Native](https://softuni.bg/).
 
 [GitHub Release](https://github.com/hristopiperkov/KakvoYam/releases/tag/v1.0.0) · [MediaFire](https://www.mediafire.com/file/7om4isszi9dudjv/KakvoYamv2.apk/file) · [Google Drive](https://drive.google.com/file/d/1iw1tAjawdMMMAc5iYD-C4RCLtqQIZNxW/view?usp=sharing) · [Expo Build](https://expo.dev/accounts/hristopiperkov/projects/kakvo-yam/builds/aabd2d74-869e-4dec-ac36-254d24daff1e)
 
-## 💻 Repository
-
-[GitHub – KakvoYam](https://github.com/hristopiperkov/KakvoYam)
-
 ## 🧪 Test Accounts
 
 | Role | Email | Password |
